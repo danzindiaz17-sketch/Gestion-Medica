@@ -1,0 +1,251 @@
+"""
+Interfaz Gráfica Avanzada para Sistema de Clasificación y Diagnostico Digital usando Tkinter y Pandas.
+Incluye Pestaña de Clasificación e Inferencia + Pestaña de Analítica y Estadísticas.
+"""
+
+import tkinter as tk
+from tkinter import ttk, messagebox
+import pandas as pd
+import numpy as np
+
+from pacientes import Paciente
+from puente_prolog import MotorDiagnostico
+from analitica import AnalizadorSalud
+
+class MediLogicGUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Sistema de Diagnóstico y Analítica")
+        self.root.geometry("750x700")
+
+        # Historial en memoria de pacientes registrados en la sesión
+        self.lista_pacientes: list[Paciente] = []
+        self.contador_pacientes = 1
+
+        # Cargar el motor de Prolog
+        try:
+            self.motor = MotorDiagnostico("motor_diagnostico.pl")
+        except Exception as e:
+            messagebox.showerror("Error de Inicialización", 
+                                 f"No se pudo conectar con SWI-Prolog.\nVerifique que SWI-Prolog y 'pyswip' estén instalados.\nDetalle: {e}")
+            self.root.destroy()
+            return
+
+        self.crear_interfaz()
+
+    def crear_interfaz(self):
+        # Título Superior
+        lbl_titulo = tk.Label(self.root, text="🏥Sistema de Gestión Médica", font=("Arial", 16, "bold"), bg="#0052cc", fg="white", pady=10)
+        lbl_titulo.pack(fill="x")
+
+        # Contenedor de Pestañas (Notebook)
+        self.notebook = ttk.Notebook(self.root)
+        self.notebook.pack(fill="both", expand=True, padx=10, pady=10)
+
+        # Crear las 2 pestañas
+        self.tab_diagnostico = ttk.Frame(self.notebook)
+        self.tab_analitica = ttk.Frame(self.notebook)
+
+        self.notebook.add(self.tab_diagnostico, text=" 🩺 Diagnóstico y Clasificación ")
+        self.notebook.add(self.tab_analitica, text=" 📊 Analítica y Estadísticas ")
+
+        # Construir contenido de cada pestaña
+        self.build_tab_diagnostico()
+        self.build_tab_analitica()
+
+    # ==========================================
+    # PESTAÑA 1: DIAGNÓSTICO Y TRIAJE
+    # ==========================================
+    def build_tab_diagnostico(self):
+        # Frame Datos Personales
+        frame_datos = ttk.LabelFrame(self.tab_diagnostico, text="Datos del Paciente")
+        frame_datos.pack(fill="x", padx=10, pady=5)
+
+        ttk.Label(frame_datos, text="Nombre:").grid(row=0, column=0, padx=5, pady=5, sticky="e")
+        self.ent_nombre = ttk.Entry(frame_datos, width=25)
+        self.ent_nombre.grid(row=0, column=1, padx=5, pady=5)
+
+        ttk.Label(frame_datos, text="Edad:").grid(row=0, column=2, padx=5, pady=5, sticky="e")
+        self.ent_edad = ttk.Entry(frame_datos, width=10)
+        self.ent_edad.grid(row=0, column=3, padx=5, pady=5)
+
+        # Frame Constantes Vitales
+        frame_vitales = ttk.LabelFrame(self.tab_diagnostico, text="Constantes Vitales")
+        frame_vitales.pack(fill="x", padx=10, pady=5)
+
+        ttk.Label(frame_vitales, text="Sat. O2 (%):").grid(row=0, column=0, padx=5, pady=5, sticky="e")
+        self.ent_sat = ttk.Entry(frame_vitales, width=10)
+        self.ent_sat.grid(row=0, column=1, padx=5, pady=5)
+
+        ttk.Label(frame_vitales, text="Presión Sistólica:").grid(row=0, column=2, padx=5, pady=5, sticky="e")
+        self.ent_presion = ttk.Entry(frame_vitales, width=10)
+        self.ent_presion.grid(row=0, column=3, padx=5, pady=5)
+
+        ttk.Label(frame_vitales, text="Temperatura (°C):").grid(row=1, column=0, padx=5, pady=5, sticky="e")
+        self.ent_temp = ttk.Entry(frame_vitales, width=10)
+        self.ent_temp.grid(row=1, column=1, padx=5, pady=5)
+
+        # Frame Síntomas
+        frame_sintomas = ttk.LabelFrame(self.tab_diagnostico, text="Síntomas (separados por coma)")
+        frame_sintomas.pack(fill="x", padx=10, pady=5)
+
+        ttk.Label(frame_sintomas, text="Ejemplo: fiebre, tos, dolor_cabeza, mareo").pack(anchor="w", padx=5)
+        self.ent_sintomas = ttk.Entry(frame_sintomas, width=70)
+        self.ent_sintomas.pack(padx=5, pady=5)
+
+        # Botón
+        btn_analizar = tk.Button(self.tab_diagnostico, text="🧠 Evaluar en Prolog & Guardar Paciente", 
+                                 bg="#0052cc", fg="white", font=("Arial", 11, "bold"), 
+                                 command=self.procesar_paciente)
+        btn_analizar.pack(pady=10)
+
+        # Frame Resultados
+        frame_res = ttk.LabelFrame(self.tab_diagnostico, text="Resultados de Inferencia (Prolog)")
+        frame_res.pack(fill="both", expand=True, padx=10, pady=5)
+
+        self.txt_resultados = tk.Text(frame_res, height=8, state="disabled", font=("Consolas", 10))
+        self.txt_resultados.pack(fill="both", expand=True, padx=5, pady=5)
+
+    def procesar_paciente(self):
+        try:
+            nombre = self.ent_nombre.get().strip()
+            edad = int(self.ent_edad.get())
+            sat = float(self.ent_sat.get())
+            presion = float(self.ent_presion.get())
+            temp = float(self.ent_temp.get())
+            sintomas_raw = self.ent_sintomas.get().split(',')
+
+            if not nombre:
+                raise ValueError("El campo 'Nombre' no puede estar vacío.")
+
+            # Crear Paciente (POO)
+            id_pac = f"P-{self.contador_pacientes:03d}"
+            p = Paciente(id_persona=id_pac, nombre=nombre, edad=edad, seguro="General")
+            p.registrar_signos(saturacion_oxigeno=sat, presion_sistolica=presion, temperatura=temp)
+
+            for s in sintomas_raw:
+                s_clean = s.strip().lower()
+                if s_clean:
+                    p.agregar_sintoma(s_clean)
+
+            # Inferencia Prolog
+            triaje = self.motor.calcular_triaje(p)
+            diagnosticos = self.motor.diagnostico_presuntivo(p)
+
+            # Mostrar resultado en texto
+            self.mostrar_resultado_texto(p, triaje, diagnosticos)
+
+            # Almacenar paciente en la lista global para la analítica
+            self.lista_pacientes.append(p)
+            self.contador_pacientes += 1
+
+            # Actualizar automáticamente la pestaña de analítica
+            self.actualizar_pestana_analitica()
+
+            # Limpiar entradas de texto
+            self.limpiar_campos()
+
+        except ValueError as ve:
+            messagebox.showwarning("Dato Inválido", f"Revisa los campos ingresados.\nDetalle: {ve}")
+        except Exception as e:
+            messagebox.showerror("Error", f"Ocurrió un error inesperado:\n{e}")
+
+    def mostrar_resultado_texto(self, paciente: Paciente, triaje: str, diagnosticos: dict):
+        self.txt_resultados.config(state="normal")
+        self.txt_resultados.delete(1.0, tk.END)
+
+        res = f"--- REPORTE MÉDICO: {paciente.nombre.upper()} (ID: {paciente.id_persona}) ---\n"
+        res += f"► TRIAJE DETERMINADO: {triaje}\n"
+        res += "-"*50 + "\n"
+
+        if not diagnosticos:
+            res += "No se hallaron coincidencias específicas de enfermedades en Prolog.\n"
+        else:
+            res += "DIAGNÓSTICOS PRESUNTIVOS E INFERENCIA DE ESPECIALISTA:\n"
+            for enf, esp in diagnosticos.items():
+                res += f" • {enf.upper()} -->Derivar a: {esp.capitalize()}\n"
+
+        self.txt_resultados.insert(tk.END, res)
+        self.txt_resultados.config(state="disabled")
+
+    def limpiar_campos(self):
+        self.ent_nombre.delete(0, tk.END)
+        self.ent_edad.delete(0, tk.END)
+        self.ent_sat.delete(0, tk.END)
+        self.ent_presion.delete(0, tk.END)
+        self.ent_temp.delete(0, tk.END)
+        self.ent_sintomas.delete(0, tk.END)
+
+    # ==========================================
+    # PESTAÑA 2: ANALÍTICA Y ESTADÍSTICAS (PANDAS/NUMPY)
+    # ==========================================
+    def build_tab_analitica(self):
+        # Frame Estadísticas Métricas (Numpy & Funcional)
+        frame_metricas = ttk.LabelFrame(self.tab_analitica, text="Métricas Estadísticas (Numpy / Prog. Funcional)")
+        frame_metricas.pack(fill="x", padx=10, pady=5)
+
+        self.lbl_total_pacientes = ttk.Label(frame_metricas, text="Total Pacientes Atendidos: 0", font=("Arial", 10, "bold"))
+        self.lbl_total_pacientes.grid(row=0, column=0, padx=15, pady=8, sticky="w")
+
+        self.lbl_promedio_edad = ttk.Label(frame_metricas, text="Promedio de Edad (NumPy): 0.0 años", font=("Arial", 10, "bold"))
+        self.lbl_promedio_edad.grid(row=0, column=1, padx=15, pady=8, sticky="w")
+
+        self.lbl_total_sintomas = ttk.Label(frame_metricas, text="Total Síntomas Acumulados (reduce): 0", font=("Arial", 10, "bold"))
+        self.lbl_total_sintomas.grid(row=1, column=0, padx=15, pady=8, sticky="w")
+
+        self.lbl_fiebre = ttk.Label(frame_metricas, text="Pacientes con Fiebre (filter): 0", font=("Arial", 10, "bold"))
+        self.lbl_fiebre.grid(row=1, column=1, padx=15, pady=8, sticky="w")
+
+        # Frame Tabla DataFrame (Pandas)
+        frame_tabla = ttk.LabelFrame(self.tab_analitica, text="Dataset de Pacientes (Pandas DataFrame)")
+        frame_tabla.pack(fill="both", expand=True, padx=10, pady=5)
+
+        # Crear Treeview para simular la vista del DataFrame
+        columnas = ("ID", "Nombre", "Edad", "Sat. O2", "Presion", "Temp (°C)", "Sintomas")
+        self.tabla_df = ttk.Treeview(frame_tabla, columns=columnas, show="headings")
+
+        for col in columnas:
+            self.tabla_df.heading(col, text=col)
+            self.tabla_df.column(col, width=90 if col not in ("Nombre", "Sintomas") else 140, anchor="center")
+
+        scrollbar_y = ttk.Scrollbar(frame_tabla, orient="vertical", command=self.tabla_df.yview)
+        self.tabla_df.configure(yscroll=scrollbar_y.set)
+
+        self.tabla_df.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+        scrollbar_y.pack(side="right", fill="y")
+
+    def actualizar_pestana_analitica(self):
+        # 1. Calcular Métricas mediante AnalizadorSalud (NumPy y Funcional)
+        total_p = len(self.lista_pacientes)
+        prom_edad = AnalizadorSalud.calcular_promedio_edad(self.lista_pacientes)
+        tot_sintomas = AnalizadorSalud.contar_total_sintomas(self.lista_pacientes)
+        pacientes_fiebre = AnalizadorSalud.obtener_pacientes_fiebre(self.lista_pacientes)
+
+        # Actualizar Labels de la Interfaz
+        self.lbl_total_pacientes.config(text=f"Total Pacientes Atendidos: {total_p}")
+        self.lbl_promedio_edad.config(text=f"Promedio de Edad (NumPy): {prom_edad:.1f} años")
+        self.lbl_total_sintomas.config(text=f"Total Síntomas Acumulados (reduce): {tot_sintomas}")
+        self.lbl_fiebre.config(text=f"Pacientes con Fiebre >=38°C (filter): {len(pacientes_fiebre)}")
+
+        # 2. Generar DataFrame con Pandas
+        df = AnalizadorSalud.generar_dataframe_pacientes(self.lista_pacientes)
+
+        # 3. Limpiar y Poblar la Tabla Visual con las filas del DataFrame
+        for item in self.tabla_df.get_children():
+            self.tabla_df.delete(item)
+
+        for _, fila in df.iterrows():
+            self.tabla_df.insert("", tk.END, values=(
+                fila["ID"],
+                fila["Nombre"],
+                fila["Edad"],
+                fila["Sat. O2 (%)"],
+                fila["P. Sistólica"],
+                fila["Temp (°C)"],
+                fila["Síntomas"]
+            ))
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = MediLogicGUI(root)
+    root.mainloop()
