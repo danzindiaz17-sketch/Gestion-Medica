@@ -21,6 +21,8 @@ class MediLogicGUI:
         # Historial en memoria de pacientes registrados en la sesión
         self.lista_pacientes: list[Paciente] = []
         self.contador_pacientes = 1
+        # Paciente evaluado en el último análisis (destino de la derivación)
+        self.paciente_actual: Paciente | None = None
 
         # Cargar el motor de Prolog
         try:
@@ -42,16 +44,22 @@ class MediLogicGUI:
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill="both", expand=True, padx=10, pady=10)
 
-        # Crear las 2 pestañas
+        # Especialidades disponibles según la base de conocimiento Prolog
+        self.especialidades = self.motor.listar_especialidades()
+
+        # Crear las 3 pestañas
         self.tab_diagnostico = ttk.Frame(self.notebook)
         self.tab_analitica = ttk.Frame(self.notebook)
+        self.tab_especialidades = ttk.Frame(self.notebook)
 
         self.notebook.add(self.tab_diagnostico, text=" 🩺 Diagnóstico y Clasificación ")
         self.notebook.add(self.tab_analitica, text=" 📊 Analítica y Estadísticas ")
+        self.notebook.add(self.tab_especialidades, text=" 🏥 Especialidades ")
 
         # Construir contenido de cada pestaña
         self.build_tab_diagnostico()
         self.build_tab_analitica()
+        self.build_tab_especialidades()
 
     # ==========================================
     # PESTAÑA 1: DIAGNÓSTICO Y TRIAJE
@@ -99,6 +107,28 @@ class MediLogicGUI:
                                  command=self.procesar_paciente)
         btn_analizar.pack(pady=10)
 
+        # Frame Derivación a Especialidades
+        self.frame_derivacion = ttk.LabelFrame(self.tab_diagnostico, text="Derivar paciente a especialidad")
+        self.frame_derivacion.pack(fill="x", padx=10, pady=5)
+
+        # Una sola opción de derivación: botones de radio con una variable compartida
+        self.var_especialidad = tk.StringVar(value="")
+        for i, esp in enumerate(self.especialidades):
+            ttk.Radiobutton(
+                self.frame_derivacion,
+                text=esp.replace("_", " ").capitalize(),
+                value=esp,
+                variable=self.var_especialidad
+            ).grid(row=i // 3, column=i % 3, padx=10, pady=2, sticky="w")
+
+        # El botón permanece deshabilitado hasta que se evalúe un paciente
+        self.btn_derivar = tk.Button(
+            self.frame_derivacion, text="➡️ Derivar paciente",
+            bg="#0052cc", fg="white", font=("Arial", 10, "bold"),
+            state=tk.DISABLED, command=self.derivar_paciente
+        )
+        self.btn_derivar.grid(row=(len(self.especialidades) // 3) + 1, column=0, columnspan=3, pady=8)
+
         # Frame Resultados
         frame_res = ttk.LabelFrame(self.tab_diagnostico, text="Resultados de Inferencia (Prolog)")
         frame_res.pack(fill="both", expand=True, padx=10, pady=5)
@@ -132,6 +162,9 @@ class MediLogicGUI:
             triaje = self.motor.calcular_triaje(p)
             diagnosticos = self.motor.diagnostico_presuntivo(p)
 
+            # Guardar el triaje calculado en el paciente
+            p.triaje = triaje
+
             # Mostrar resultado en texto
             self.mostrar_resultado_texto(p, triaje, diagnosticos)
 
@@ -139,8 +172,14 @@ class MediLogicGUI:
             self.lista_pacientes.append(p)
             self.contador_pacientes += 1
 
-            # Actualizar automáticamente la pestaña de analítica
+            # Preparar la derivación del paciente recién evaluado
+            self.paciente_actual = p
+            self.preseleccionar_especialidades(diagnosticos)
+            self.btn_derivar.config(state=tk.NORMAL)
+
+            # Actualizar automáticamente las pestañas dependientes
             self.actualizar_pestana_analitica()
+            self.actualizar_pestana_especialidades()
 
             # Limpiar entradas de texto
             self.limpiar_campos()
@@ -175,6 +214,44 @@ class MediLogicGUI:
         self.ent_presion.delete(0, tk.END)
         self.ent_temp.delete(0, tk.END)
         self.ent_sintomas.delete(0, tk.END)
+
+    def preseleccionar_especialidades(self, diagnosticos: dict):
+        """
+        Marca automáticamente las especialidades sugeridas por Prolog.
+        Normaliza el nombre para que 'Medicina General' coincida con 'medicina_general'.
+        """
+        sugeridas = [
+            esp.strip().lower().replace(" ", "_")
+            for esp in diagnosticos.values()
+        ]
+        # Solo se puede derivar a una especialidad: se marca la primera sugerida
+        elegida = next((e for e in sugeridas if e in self.especialidades), "")
+        self.var_especialidad.set(elegida)
+
+    def derivar_paciente(self):
+        if self.paciente_actual is None:
+            messagebox.showwarning("Sin paciente", "Primero evalúa un paciente en Prolog.")
+            return
+
+        # Selección única: solo una especialidad de destino
+        especialidad = self.var_especialidad.get()
+
+        if not especialidad:
+            messagebox.showwarning(
+                "Sin especialidad",
+                "Debes seleccionar una especialidad para derivar al paciente."
+            )
+            return
+
+        # Guardar la derivación en el objeto Paciente
+        self.paciente_actual.derivar([especialidad])
+        self.actualizar_pestana_especialidades()
+
+        messagebox.showinfo(
+            "Derivación registrada",
+            f"Paciente {self.paciente_actual.nombre} ({self.paciente_actual.id_persona}) derivado a:\n"
+            f" • {especialidad.replace('_', ' ').capitalize()}"
+        )
 
     # ==========================================
     # PESTAÑA 2: ANALÍTICA Y ESTADÍSTICAS (PANDAS/NUMPY)
@@ -244,6 +321,51 @@ class MediLogicGUI:
                 fila["Temp (°C)"],
                 fila["Síntomas"]
             ))
+
+    # ==========================================
+    # PESTAÑA 3: ESPECIALIDADES Y DERIVACIONES
+    # ==========================================
+    def build_tab_especialidades(self):
+        frame_arbol = ttk.LabelFrame(self.tab_especialidades, text="Especialidades y Pacientes Derivados")
+        frame_arbol.pack(fill="both", expand=True, padx=10, pady=5)
+
+        columnas = ("ID", "Edad", "Triaje")
+        # show="tree headings" permite el nodo jerárquico + columnas de datos
+        self.arbol_especialidades = ttk.Treeview(frame_arbol, columns=columnas, show="tree headings")
+
+        self.arbol_especialidades.heading("#0", text="Especialidad / Paciente")
+        self.arbol_especialidades.column("#0", width=260, anchor="w")
+        for col in columnas:
+            self.arbol_especialidades.heading(col, text=col)
+            self.arbol_especialidades.column(col, width=110, anchor="center")
+
+        scrollbar_y = ttk.Scrollbar(frame_arbol, orient="vertical", command=self.arbol_especialidades.yview)
+        self.arbol_especialidades.configure(yscroll=scrollbar_y.set)
+
+        self.arbol_especialidades.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+        scrollbar_y.pack(side="right", fill="y")
+
+    def actualizar_pestana_especialidades(self):
+        """Reconstruye el árbol con TODAS las especialidades de Prolog y sus derivados."""
+        for item in self.arbol_especialidades.get_children():
+            self.arbol_especialidades.delete(item)
+
+        for esp in self.especialidades:
+            # Programación funcional: filter sobre el historial de pacientes
+            derivados = list(filter(lambda p: esp in p.derivaciones, self.lista_pacientes))
+            etiqueta = "paciente" if len(derivados) == 1 else "pacientes"
+
+            nodo_padre = self.arbol_especialidades.insert(
+                "", tk.END,
+                text=f"{esp.replace('_', ' ').capitalize()} ({len(derivados)} {etiqueta})",
+                open=True
+            )
+            for p in derivados:
+                self.arbol_especialidades.insert(
+                    nodo_padre, tk.END,
+                    text=p.nombre,
+                    values=(p.id_persona, p.edad, p.triaje or "Sin triaje")
+                )
 
 if __name__ == "__main__":
     root = tk.Tk()

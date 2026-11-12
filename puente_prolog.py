@@ -40,3 +40,13 @@ class MotorDiagnostico:
             especialistas[enf] = res[0]["Esp"] if res else "Medicina General"
 
         return especialistas
+
+    def listar_especialidades(self) -> list[str]:
+        """
+        Obtiene todas las especialidades declaradas en el archivo .pl,
+        sin repetir y en orden alfabético.
+        """
+        # Se aprovecha el indeterminismo de Prolog para recorrer todos los hechos
+        query = "especialista_recomendado(_, Esp)"
+        especialidades = {solucion["Esp"] for solucion in self.prolog.query(query)}
+        return sorted(especialidades)

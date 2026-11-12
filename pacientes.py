@@ -19,7 +19,11 @@ class Paciente(Persona):
         self.seguro = seguro
         self.sintomas: list[str] = []
         # Diccionario para registros biométricos
-        self.signos_vitales: dict[str, float] = {} 
+        self.signos_vitales: dict[str, float] = {}
+        # Nivel de triaje calculado por Prolog y especialidades de derivación
+        self.triaje: str = ""
+        self.derivaciones: list[str] = []
+ 
 
     def registrar_signos(self, saturacion_oxigeno: float, presion_sistolica: float, temperatura: float):
         self.signos_vitales["saturacion"] = saturacion_oxigeno
@@ -28,6 +32,10 @@ class Paciente(Persona):
 
     def agregar_sintoma(self, sintoma: str):
         self.sintomas.append(sintoma.lower())
+
+    def derivar(self, especialidades: list[str]):
+        """Guarda la lista de especialidades a las que se deriva al paciente."""
+        self.derivaciones = list(especialidades)
 
     def obtener_resumen(self) -> tuple:
         """Retorna una tupla inmutable con el expediente resumido."""
