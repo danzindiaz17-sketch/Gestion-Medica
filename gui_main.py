@@ -5,8 +5,6 @@ Incluye Pestaña de Clasificación e Inferencia + Pestaña de Analítica y Estad
 
 import tkinter as tk
 from tkinter import ttk, messagebox
-import pandas as pd
-import numpy as np
 
 from pacientes import Paciente
 from puente_prolog import MotorDiagnostico
@@ -23,17 +21,20 @@ class MediLogicGUI:
         self.contador_pacientes = 1
         # Paciente evaluado en el último análisis (destino de la derivación)
         self.paciente_actual: Paciente | None = None
+        # Indica si la ventana quedó lista para ejecutar mainloop()
+        self.inicializado = False
 
         # Cargar el motor de Prolog
         try:
             self.motor = MotorDiagnostico("motor_diagnostico.pl")
         except Exception as e:
-            messagebox.showerror("Error de Inicialización", 
+            messagebox.showerror("Error de Inicialización",
                                  f"No se pudo conectar con SWI-Prolog.\nVerifique que SWI-Prolog y 'pyswip' estén instalados.\nDetalle: {e}")
             self.root.destroy()
             return
 
         self.crear_interfaz()
+        self.inicializado = True
 
     def crear_interfaz(self):
         # Título Superior
@@ -136,27 +137,34 @@ class MediLogicGUI:
         self.txt_resultados = tk.Text(frame_res, height=8, state="disabled", font=("Consolas", 10))
         self.txt_resultados.pack(fill="both", expand=True, padx=5, pady=5)
 
+    @staticmethod
+    def leer_numero(entrada: ttk.Entry, tipo: type, mensaje_error: str):
+        """Convierte el texto de un campo a int/float con un mensaje de error en español."""
+        try:
+            return tipo(entrada.get().strip())
+        except ValueError:
+            raise ValueError(mensaje_error) from None
+
     def procesar_paciente(self):
         try:
             nombre = self.ent_nombre.get().strip()
-            edad = int(self.ent_edad.get())
-            sat = float(self.ent_sat.get())
-            presion = float(self.ent_presion.get())
-            temp = float(self.ent_temp.get())
-            sintomas_raw = self.ent_sintomas.get().split(',')
-
             if not nombre:
                 raise ValueError("El campo 'Nombre' no puede estar vacío.")
+
+            edad = self.leer_numero(self.ent_edad, int, "La edad debe ser un número entero.")
+            sat = self.leer_numero(self.ent_sat, float, "La saturación de O2 debe ser un número.")
+            presion = self.leer_numero(self.ent_presion, float, "La presión sistólica debe ser un número.")
+            temp = self.leer_numero(self.ent_temp, float, "La temperatura debe ser un número.")
+            sintomas_raw = self.ent_sintomas.get().split(',')
 
             # Crear Paciente (POO)
             id_pac = f"P-{self.contador_pacientes:03d}"
             p = Paciente(id_persona=id_pac, nombre=nombre, edad=edad, seguro="General")
             p.registrar_signos(saturacion_oxigeno=sat, presion_sistolica=presion, temperatura=temp)
 
+            # agregar_sintoma normaliza y descarta vacíos y repetidos
             for s in sintomas_raw:
-                s_clean = s.strip().lower()
-                if s_clean:
-                    p.agregar_sintoma(s_clean)
+                p.agregar_sintoma(s)
 
             # Inferencia Prolog
             triaje = self.motor.calcular_triaje(p)
@@ -193,7 +201,7 @@ class MediLogicGUI:
         self.txt_resultados.config(state="normal")
         self.txt_resultados.delete(1.0, tk.END)
 
-        res = f"--- REPORTE MÉDICO: {paciente.nombre.upper()} (ID: {paciente.id_persona}) ---\n"
+        res = f"--- REPORTE MÉDICO: {paciente.obtener_identificacion()} ---\n"
         res += f"► TRIAJE DETERMINADO: {triaje}\n"
         res += "-"*50 + "\n"
 
@@ -270,7 +278,7 @@ class MediLogicGUI:
         self.lbl_total_sintomas = ttk.Label(frame_metricas, text="Total Síntomas Acumulados (reduce): 0", font=("Arial", 10, "bold"))
         self.lbl_total_sintomas.grid(row=1, column=0, padx=15, pady=8, sticky="w")
 
-        self.lbl_fiebre = ttk.Label(frame_metricas, text="Pacientes con Fiebre (filter): 0", font=("Arial", 10, "bold"))
+        self.lbl_fiebre = ttk.Label(frame_metricas, text="Pacientes con Fiebre >=38°C (filter): 0", font=("Arial", 10, "bold"))
         self.lbl_fiebre.grid(row=1, column=1, padx=15, pady=8, sticky="w")
 
         # Frame Tabla DataFrame (Pandas)
@@ -370,4 +378,6 @@ class MediLogicGUI:
 if __name__ == "__main__":
     root = tk.Tk()
     app = MediLogicGUI(root)
-    root.mainloop()
+    # Si Prolog no cargó, la ventana ya fue destruida: no se entra al mainloop
+    if app.inicializado:
+        root.mainloop()
