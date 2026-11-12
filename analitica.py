@@ -26,14 +26,19 @@ class AnalizadorSalud:
         return reduce(lambda acc, val: acc + val, cantidades, 0)
 
     @staticmethod
-    def obtener_pacientes_fiebre(pacientes: list[Paciente], temp_corte: float = 38.0) -> list[Paciente]:
-        """Programación Funcional: filter() con lambda."""
-        return list(
-            filter(
-                lambda p: p.signos_vitales.get("temperatura", 0.0) >= temp_corte,
-                pacientes
-            )
-        )
+    def obtener_pacientes_fiebre(pacientes: list[Paciente], temp_corte: float | None = None) -> list[Paciente]:
+        """
+        Programación Funcional: filter() con una función predicado.
+        Sin temp_corte usa SignosVitales.tiene_fiebre (>= 38 °C); con temp_corte usa ese umbral.
+        """
+        def con_fiebre(p: Paciente) -> bool:
+            if p.signos is None:
+                return False
+            if temp_corte is None:
+                return p.signos.tiene_fiebre
+            return p.signos.temperatura >= temp_corte
+
+        return list(filter(con_fiebre, pacientes))
 
     @staticmethod
     def generar_dataframe_pacientes(pacientes: list[Paciente]) -> pd.DataFrame:

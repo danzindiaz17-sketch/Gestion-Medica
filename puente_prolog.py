@@ -5,6 +5,7 @@ Integración de Python con el motor de inferencia Prolog usando pyswip.
 import os
 
 from pyswip import Prolog
+from excepciones import MotorInferenciaError
 from pacientes import Paciente
 
 # Carpeta donde está este archivo (independiente del directorio de ejecución)
@@ -16,16 +17,28 @@ class MotorDiagnostico:
         ruta = os.path.join(BASE_DIR, archivo_prolog)
         if not os.path.isfile(ruta):
             raise FileNotFoundError(f"No se encontró la base de conocimiento Prolog: {ruta}")
-        self.prolog = Prolog()
-        # Prolog espera "/" como separador, también en Windows
-        self.prolog.consult(ruta.replace("\\", "/"))
+        try:
+            self.prolog = Prolog()
+            # Prolog espera "/" como separador, también en Windows
+            self.prolog.consult(ruta.replace("\\", "/"))
+        except Exception as e:
+            raise MotorInferenciaError(
+                f"No se pudo cargar la base de conocimiento Prolog '{ruta}'. Detalle: {e}"
+            ) from e
+
+    def _consultar(self, query: str) -> list[dict]:
+        """Ejecuta una consulta y devuelve todas sus soluciones; traduce los errores de Prolog."""
+        try:
+            return list(self.prolog.query(query))
+        except Exception as e:
+            raise MotorInferenciaError(f"Falló la consulta a Prolog '{query}'. Detalle: {e}") from e
 
     def calcular_triaje(self, paciente: Paciente) -> str:
         sat = paciente.signos_vitales.get("saturacion", 98)
         presion = paciente.signos_vitales.get("presion_sistolica", 120)
 
         query = f"nivel_triaje({sat}, {presion}, Nivel)"
-        resultados = list(self.prolog.query(query))
+        resultados = self._consultar(query)
 
         if resultados:
             return str(resultados[0]["Nivel"])
@@ -44,7 +57,7 @@ class MotorDiagnostico:
 
         # Explotamos el Indeterminismo de Prolog para encontrar todas las enfermedades coincidentes
         puntajes = []
-        for solucion in self.prolog.query(query):
+        for solucion in self._consultar(query):
             enf = str(solucion["Enfermedad"])
             n = int(solucion["N"])
             total = int(solucion["Total"])
@@ -56,7 +69,7 @@ class MotorDiagnostico:
         especialistas = {}
         for enf, _, _ in puntajes:
             query_esp = f"especialista_recomendado({enf}, Esp)"
-            res = list(self.prolog.query(query_esp))
+            res = self._consultar(query_esp)
             especialistas[enf] = str(res[0]["Esp"]) if res else "medicina_general"
 
         return especialistas
@@ -68,5 +81,5 @@ class MotorDiagnostico:
         """
         # Se aprovecha el indeterminismo de Prolog para recorrer todos los hechos
         query = "especialista_recomendado(_, Esp)"
-        especialidades = {str(solucion["Esp"]) for solucion in self.prolog.query(query)}
+        especialidades = {str(solucion["Esp"]) for solucion in self._consultar(query)}
         return sorted(especialidades)

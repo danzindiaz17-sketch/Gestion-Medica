@@ -8,10 +8,21 @@ from tkinter import ttk, messagebox
 
 from pacientes import Paciente
 from puente_prolog import MotorDiagnostico
+from triaje import NivelTriaje, ProtocoloTriaje, TriajeProlog
+from excepciones import DatoPacienteInvalidoError, MotorInferenciaError, NombreInvalidoError
+
+
+def formatear_nombre(texto: str) -> str:
+    """
+    Convierte un átomo de Prolog en texto legible SOLO para mostrarlo en pantalla.
+    Ej.: "medicina_general" -> "Medicina general", "hipertension_crisis" -> "Hipertension crisis".
+    Los valores internos se mantienen con guion bajo.
+    """
+    return texto.replace("_", " ").strip().capitalize()
 from analitica import AnalizadorSalud
 
 class MediLogicGUI:
-    def __init__(self, root):
+    def __init__(self, root, protocolo_triaje: ProtocoloTriaje | None = None):
         self.root = root
         self.root.title("Sistema de Diagnóstico y Analítica")
         self.root.geometry("750x700")
@@ -32,6 +43,10 @@ class MediLogicGUI:
                                  f"No se pudo conectar con SWI-Prolog.\nVerifique que SWI-Prolog y 'pyswip' estén instalados.\nDetalle: {e}")
             self.root.destroy()
             return
+
+        # Inyección de dependencias: el protocolo de triaje se recibe por constructor
+        # (por defecto, las reglas de Prolog)
+        self.protocolo_triaje = protocolo_triaje or TriajeProlog(self.motor)
 
         self.crear_interfaz()
         self.inicializado = True
@@ -117,7 +132,7 @@ class MediLogicGUI:
         for i, esp in enumerate(self.especialidades):
             ttk.Radiobutton(
                 self.frame_derivacion,
-                text=esp.replace("_", " ").capitalize(),
+                text=formatear_nombre(esp),
                 value=esp,
                 variable=self.var_especialidad
             ).grid(row=i // 3, column=i % 3, padx=10, pady=2, sticky="w")
@@ -143,13 +158,13 @@ class MediLogicGUI:
         try:
             return tipo(entrada.get().strip())
         except ValueError:
-            raise ValueError(mensaje_error) from None
+            raise DatoPacienteInvalidoError(mensaje_error) from None
 
     def procesar_paciente(self):
         try:
             nombre = self.ent_nombre.get().strip()
             if not nombre:
-                raise ValueError("El campo 'Nombre' no puede estar vacío.")
+                raise NombreInvalidoError()
 
             edad = self.leer_numero(self.ent_edad, int, "La edad debe ser un número entero.")
             sat = self.leer_numero(self.ent_sat, float, "La saturación de O2 debe ser un número.")
@@ -166,11 +181,11 @@ class MediLogicGUI:
             for s in sintomas_raw:
                 p.agregar_sintoma(s)
 
-            # Inferencia Prolog
-            triaje = self.motor.calcular_triaje(p)
+            # Triaje con el protocolo inyectado (Strategy) y diagnóstico con Prolog
+            triaje = self.protocolo_triaje.clasificar(p)
             diagnosticos = self.motor.diagnostico_presuntivo(p)
 
-            # Guardar el triaje calculado en el paciente
+            # Guardar el NivelTriaje calculado en el paciente
             p.triaje = triaje
 
             # Mostrar resultado en texto
@@ -192,17 +207,19 @@ class MediLogicGUI:
             # Limpiar entradas de texto
             self.limpiar_campos()
 
-        except ValueError as ve:
+        except DatoPacienteInvalidoError as ve:
             messagebox.showwarning("Dato Inválido", f"Revisa los campos ingresados.\nDetalle: {ve}")
+        except MotorInferenciaError as me:
+            messagebox.showerror("Error del Motor de Inferencia", f"Falló la consulta a Prolog.\nDetalle: {me}")
         except Exception as e:
             messagebox.showerror("Error", f"Ocurrió un error inesperado:\n{e}")
 
-    def mostrar_resultado_texto(self, paciente: Paciente, triaje: str, diagnosticos: dict):
+    def mostrar_resultado_texto(self, paciente: Paciente, triaje: NivelTriaje, diagnosticos: dict):
         self.txt_resultados.config(state="normal")
         self.txt_resultados.delete(1.0, tk.END)
 
         res = f"--- REPORTE MÉDICO: {paciente.obtener_identificacion()} ---\n"
-        res += f"► TRIAJE DETERMINADO: {triaje}\n"
+        res += f"► TRIAJE DETERMINADO: {triaje.value}\n"
         res += "-"*50 + "\n"
 
         if not diagnosticos:
@@ -210,7 +227,7 @@ class MediLogicGUI:
         else:
             res += "DIAGNÓSTICOS PRESUNTIVOS E INFERENCIA DE ESPECIALISTA:\n"
             for enf, esp in diagnosticos.items():
-                res += f" • {enf.upper()} -->Derivar a: {esp.capitalize()}\n"
+                res += f" • {formatear_nombre(enf)} -->Derivar a: {formatear_nombre(esp)}\n"
 
         self.txt_resultados.insert(tk.END, res)
         self.txt_resultados.config(state="disabled")
@@ -258,7 +275,7 @@ class MediLogicGUI:
         messagebox.showinfo(
             "Derivación registrada",
             f"Paciente {self.paciente_actual.nombre} ({self.paciente_actual.id_persona}) derivado a:\n"
-            f" • {especialidad.replace('_', ' ').capitalize()}"
+            f" • {formatear_nombre(especialidad)}"
         )
 
     # ==========================================
@@ -365,14 +382,14 @@ class MediLogicGUI:
 
             nodo_padre = self.arbol_especialidades.insert(
                 "", tk.END,
-                text=f"{esp.replace('_', ' ').capitalize()} ({len(derivados)} {etiqueta})",
+                text=f"{formatear_nombre(esp)} ({len(derivados)} {etiqueta})",
                 open=True
             )
             for p in derivados:
                 self.arbol_especialidades.insert(
                     nodo_padre, tk.END,
                     text=p.nombre,
-                    values=(p.id_persona, p.edad, p.triaje or "Sin triaje")
+                    values=(p.id_persona, p.edad, p.triaje.value if p.triaje else "Sin triaje")
                 )
 
 if __name__ == "__main__":
