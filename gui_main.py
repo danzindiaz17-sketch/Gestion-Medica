@@ -162,7 +162,10 @@ class MediLogicGUI:
         frame_res.pack(fill="both", expand=True, padx=10, pady=5)
 
         self.txt_resultados = tk.Text(frame_res, height=8, state="disabled", font=("Consolas", 10))
-        self.txt_resultados.pack(fill="both", expand=True, padx=5, pady=5)
+        scrollbar_res = ttk.Scrollbar(frame_res, orient="vertical", command=self.txt_resultados.yview)
+        self.txt_resultados.configure(yscrollcommand=scrollbar_res.set)
+        self.txt_resultados.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+        scrollbar_res.pack(side="right", fill="y")
 
     @staticmethod
     def leer_numero(entrada: ttk.Entry, tipo: type, mensaje_error: str):
@@ -205,6 +208,12 @@ class MediLogicGUI:
             triaje = self.protocolo_triaje.clasificar(p)
             diagnosticos = self.motor.diagnostico_presuntivo(p)
 
+            # Justificación de cada diagnóstico ("¿Por qué?")
+            explicaciones = [
+                self.motor.explicar_diagnostico(p, d["enfermedad"])
+                for d in diagnosticos
+            ]
+
             # Guardar el NivelTriaje calculado en el paciente
             p.triaje = triaje
 
@@ -212,7 +221,7 @@ class MediLogicGUI:
             especialidad_auto = self.motor.especialidad_por_triaje(triaje.value)
 
             # Mostrar resultado en texto
-            self.mostrar_resultado_texto(p, triaje, diagnosticos, especialidad_auto)
+            self.mostrar_resultado_texto(p, triaje, diagnosticos, explicaciones, especialidad_auto)
 
             # Almacenar paciente en la lista global para la analítica
             self.lista_pacientes.append(p)
@@ -243,7 +252,8 @@ class MediLogicGUI:
         except Exception as e:
             messagebox.showerror("Error", f"Ocurrió un error inesperado:\n{e}")
 
-    def mostrar_resultado_texto(self, paciente: Paciente, triaje: NivelTriaje, diagnosticos: dict,
+    def mostrar_resultado_texto(self, paciente: Paciente, triaje: NivelTriaje,
+                                diagnosticos: list[dict], explicaciones: list[dict],
                                 especialidad_automatica: str | None = None):
         self.txt_resultados.config(state="normal")
         self.txt_resultados.delete(1.0, tk.END)
@@ -259,9 +269,33 @@ class MediLogicGUI:
         if not diagnosticos:
             res += "No se hallaron coincidencias específicas de enfermedades en Prolog.\n"
         else:
-            res += "DIAGNÓSTICOS PRESUNTIVOS E INFERENCIA DE ESPECIALISTA:\n"
-            for enf, esp in diagnosticos.items():
-                res += f" • {formatear_nombre(enf)} -->Derivar a: {formatear_nombre(esp)}\n"
+            res += "DIAGNÓSTICOS PRESUNTIVOS (de mayor a menor probabilidad):\n"
+            for d in diagnosticos:
+                res += (
+                    f" • {formatear_nombre(d['enfermedad'])} — {d['porcentaje']} %"
+                    f" (derivar a: {formatear_nombre(d['especialidad'])})\n"
+                )
+
+            # "¿Por qué?": reglas y síntomas que sostienen cada porcentaje
+            res += "-"*50 + "\n"
+            res += "¿POR QUÉ? (reglas y síntomas que explican cada diagnóstico):\n"
+            for exp in explicaciones:
+                if not exp:
+                    continue
+                res += (
+                    f" • {formatear_nombre(exp['enfermedad'])}: "
+                    f"{exp['puntos']} de {exp['total']} puntos ({exp['porcentaje']} %)\n"
+                )
+                if exp["presentes"]:
+                    coinciden = ", ".join(
+                        f"{formatear_nombre(s)} ({p})" for s, p in exp["presentes"]
+                    )
+                    res += f"    Coinciden: {coinciden}\n"
+                if exp["ausentes"]:
+                    faltan = ", ".join(
+                        f"{formatear_nombre(s)} ({p})" for s, p in exp["ausentes"]
+                    )
+                    res += f"    Faltan: {faltan}\n"
 
         if especialidad_automatica:
             res += "-"*50 + "\n"
@@ -280,15 +314,13 @@ class MediLogicGUI:
         self.ent_fr.delete(0, tk.END)
         self.ent_sintomas.delete(0, tk.END)
 
-    def preseleccionar_especialidades(self, diagnosticos: dict):
+    def preseleccionar_especialidades(self, diagnosticos: list[dict]):
         """
-        Marca automáticamente las especialidades sugeridas por Prolog.
-        Normaliza el nombre para que 'Medicina General' coincida con 'medicina_general'.
+        Marca automáticamente la especialidad del diagnóstico más probable.
+        Los diagnósticos ya vienen ordenados de mayor a menor porcentaje desde
+        Prolog, así que el primero es el que se preselecciona.
         """
-        sugeridas = [
-            esp.strip().lower().replace(" ", "_")
-            for esp in diagnosticos.values()
-        ]
+        sugeridas = [d["especialidad"] for d in diagnosticos]
         # Solo se puede derivar a una especialidad: se marca la primera sugerida
         elegida = next((e for e in sugeridas if e in self.especialidades), "")
         self.var_especialidad.set(elegida)

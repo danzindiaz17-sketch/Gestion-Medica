@@ -50,36 +50,68 @@ class MotorDiagnostico:
             return str(resultados[0]["Nivel"])
         return "Triaje Indefinido"
 
-    def diagnostico_presuntivo(self, paciente: Paciente) -> dict:
-        """
-        Devuelve {enfermedad: especialista} ordenado por relevancia:
-        más síntomas coincidentes primero, luego mayor proporción N/Total,
-        y por último por nombre (orden estable entre ejecuciones).
-        """
-        # Convertir lista de Python a formato Prolog: ['fiebre', 'tos']
+    @staticmethod
+    def _lista_sintomas(paciente: Paciente) -> str:
+        """Convierte los síntomas efectivos a una lista de Prolog: ['fiebre', 'tos']."""
         # Se usan los síntomas efectivos: la fiebre se agrega sola por la temperatura
-        sintomas_str = "[" + ", ".join(f"'{s}'" for s in paciente.sintomas_efectivos) + "]"
+        return "[" + ", ".join(f"'{s}'" for s in paciente.sintomas_efectivos) + "]"
 
-        query = f"diagnostico_con_puntaje({sintomas_str}, Enfermedad, N, Total)"
+    def diagnostico_presuntivo(self, paciente: Paciente) -> list[dict]:
+        """
+        Devuelve los diagnósticos ordenados de más a menos probable:
+        [{"enfermedad": "gripe", "porcentaje": 72, "especialidad": "medicina_general"}, ...]
+        El porcentaje lo calcula Prolog con los pesos de sintoma_peso/3 y solo
+        se devuelven los que superan el umbral mínimo de la base de conocimiento.
+        """
+        query = f"diagnostico_probable({self._lista_sintomas(paciente)}, Enfermedad, Porcentaje)"
 
         # Explotamos el Indeterminismo de Prolog para encontrar todas las enfermedades coincidentes
-        puntajes = []
+        diagnosticos = []
         for solucion in self._consultar(query):
-            enf = str(solucion["Enfermedad"])
-            n = int(solucion["N"])
-            total = int(solucion["Total"])
-            puntajes.append((enf, n, total))
+            enfermedad = str(solucion["Enfermedad"])
+            diagnosticos.append({
+                "enfermedad": enfermedad,
+                "porcentaje": int(solucion["Porcentaje"]),
+                "especialidad": self._especialidad_de(enfermedad),
+            })
 
-        puntajes.sort(key=lambda t: (-t[1], -(t[1] / t[2]), t[0]))
+        # Orden estable: mayor porcentaje primero y, a igualdad, nombre alfabético
+        diagnosticos.sort(key=lambda d: (-d["porcentaje"], d["enfermedad"]))
+        return diagnosticos
 
-        # Para cada enfermedad encontrada, inferimos el especialista
-        especialistas = {}
-        for enf, _, _ in puntajes:
-            query_esp = f"especialista_recomendado({enf}, Esp)"
-            res = self._consultar(query_esp)
-            especialistas[enf] = str(res[0]["Esp"]) if res else "medicina_general"
+    def _especialidad_de(self, enfermedad: str) -> str:
+        """Especialista recomendado por Prolog para una enfermedad."""
+        res = self._consultar(f"especialista_recomendado({enfermedad}, Esp)")
+        return str(res[0]["Esp"]) if res else "medicina_general"
 
-        return especialistas
+    def explicar_diagnostico(self, paciente: Paciente, enfermedad: str) -> dict:
+        """
+        Justificación de un diagnóstico: qué síntomas coinciden, cuáles faltan
+        y con qué peso contribuye cada uno al porcentaje calculado por Prolog.
+        """
+        query = (
+            f"explicacion_diagnostico({self._lista_sintomas(paciente)}, {enfermedad}, "
+            "Puntos, Total, Porcentaje, Presentes, PesosPresentes, Ausentes, PesosAusentes)"
+        )
+        resultados = self._consultar(query)
+        if not resultados:
+            return {}
+
+        sol = resultados[0]
+        return {
+            "enfermedad": enfermedad,
+            "puntos": int(sol["Puntos"]),
+            "total": int(sol["Total"]),
+            "porcentaje": int(sol["Porcentaje"]),
+            "presentes": [
+                (str(s), int(p))
+                for s, p in zip(sol["Presentes"], sol["PesosPresentes"])
+            ],
+            "ausentes": [
+                (str(s), int(p))
+                for s, p in zip(sol["Ausentes"], sol["PesosAusentes"])
+            ],
+        }
 
     def listar_especialidades(self) -> list[str]:
         """

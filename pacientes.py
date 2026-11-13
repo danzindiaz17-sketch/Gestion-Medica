@@ -27,7 +27,7 @@ RANGO_FRECUENCIA_RESPIRATORIA = (4, 60)
 UMBRAL_FIEBRE = 38.0
 
 # Conectores que se eliminan al normalizar un síntoma
-CONECTORES = {"de", "del", "la", "el"}
+CONECTORES = {"de", "del", "la", "el", "a"}
 
 
 def validar_rango(nombre_campo: str, valor: float, rango: tuple) -> None:
