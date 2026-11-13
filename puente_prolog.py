@@ -34,10 +34,16 @@ class MotorDiagnostico:
             raise MotorInferenciaError(f"Falló la consulta a Prolog '{query}'. Detalle: {e}") from e
 
     def calcular_triaje(self, paciente: Paciente) -> str:
+        # Si falta algún signo se usa un valor normal, como antes
         sat = paciente.signos_vitales.get("saturacion", 98)
         presion = paciente.signos_vitales.get("presion_sistolica", 120)
+        temp = paciente.signos_vitales.get("temperatura", 36.5)
+        fc = paciente.signos_vitales.get("frecuencia_cardiaca", 75)
+        fr = paciente.signos_vitales.get("frecuencia_respiratoria", 16)
 
-        query = f"nivel_triaje({sat}, {presion}, Nivel)"
+        query = (
+            f"nivel_triaje({paciente.edad}, {sat}, {presion}, {temp}, {fc}, {fr}, Nivel)"
+        )
         resultados = self._consultar(query)
 
         if resultados:
@@ -51,7 +57,8 @@ class MotorDiagnostico:
         y por último por nombre (orden estable entre ejecuciones).
         """
         # Convertir lista de Python a formato Prolog: ['fiebre', 'tos']
-        sintomas_str = "[" + ", ".join(f"'{s}'" for s in paciente.sintomas) + "]"
+        # Se usan los síntomas efectivos: la fiebre se agrega sola por la temperatura
+        sintomas_str = "[" + ", ".join(f"'{s}'" for s in paciente.sintomas_efectivos) + "]"
 
         query = f"diagnostico_con_puntaje({sintomas_str}, Enfermedad, N, Total)"
 
@@ -80,6 +87,18 @@ class MotorDiagnostico:
         sin repetir y en orden alfabético.
         """
         # Se aprovecha el indeterminismo de Prolog para recorrer todos los hechos
-        query = "especialista_recomendado(_, Esp)"
+        query = "especialidad(Esp)"
         especialidades = {str(solucion["Esp"]) for solucion in self._consultar(query)}
         return sorted(especialidades)
+
+    def especialidad_por_triaje(self, nivel) -> str | None:
+        """
+        Devuelve la especialidad que impone el nivel de triaje según Prolog
+        (p. ej. 'Urgencia Roja' -> emergencias) o None si no hay derivación automática.
+        """
+        texto = getattr(nivel, "value", nivel)
+        query = f"especialidad_por_triaje('{texto}', Esp)"
+        resultados = self._consultar(query)
+        if resultados:
+            return str(resultados[0]["Esp"])
+        return None

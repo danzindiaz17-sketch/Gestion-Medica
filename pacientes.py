@@ -20,6 +20,8 @@ RANGO_EDAD = (0, 120)
 RANGO_SATURACION = (50, 100)
 RANGO_PRESION_SISTOLICA = (50, 300)
 RANGO_TEMPERATURA = (30, 45)
+RANGO_FRECUENCIA_CARDIACA = (20, 250)
+RANGO_FRECUENCIA_RESPIRATORIA = (4, 60)
 
 # Temperatura (°C) a partir de la cual se considera fiebre
 UMBRAL_FIEBRE = 38.0
@@ -61,11 +63,15 @@ class SignosVitales:
     saturacion: float
     presion_sistolica: float
     temperatura: float
+    frecuencia_cardiaca: float
+    frecuencia_respiratoria: float
 
     def __post_init__(self):
         validar_rango("Saturación de O2 (%)", self.saturacion, RANGO_SATURACION)
         validar_rango("Presión sistólica", self.presion_sistolica, RANGO_PRESION_SISTOLICA)
         validar_rango("Temperatura (°C)", self.temperatura, RANGO_TEMPERATURA)
+        validar_rango("Frecuencia cardíaca (lpm)", self.frecuencia_cardiaca, RANGO_FRECUENCIA_CARDIACA)
+        validar_rango("Frecuencia respiratoria (rpm)", self.frecuencia_respiratoria, RANGO_FRECUENCIA_RESPIRATORIA)
 
     @property
     def tiene_fiebre(self) -> bool:
@@ -76,6 +82,8 @@ class SignosVitales:
             "saturacion": self.saturacion,
             "presion_sistolica": self.presion_sistolica,
             "temperatura": self.temperatura,
+            "frecuencia_cardiaca": self.frecuencia_cardiaca,
+            "frecuencia_respiratoria": self.frecuencia_respiratoria,
         }
 
 
@@ -137,12 +145,21 @@ class Paciente(Persona):
         self.triaje: NivelTriaje | None = None
         self.derivaciones: list[str] = []
 
-    def registrar_signos(self, saturacion_oxigeno: float, presion_sistolica: float, temperatura: float):
+    def registrar_signos(
+        self,
+        saturacion_oxigeno: float,
+        presion_sistolica: float,
+        temperatura: float,
+        frecuencia_cardiaca: float,
+        frecuencia_respiratoria: float,
+    ):
         # SignosVitales valida los rangos al construirse
         self.signos = SignosVitales(
             saturacion=saturacion_oxigeno,
             presion_sistolica=presion_sistolica,
             temperatura=temperatura,
+            frecuencia_cardiaca=frecuencia_cardiaca,
+            frecuencia_respiratoria=frecuencia_respiratoria,
         )
 
     @property
@@ -154,6 +171,16 @@ class Paciente(Persona):
     def sintomas(self) -> tuple[str, ...]:
         """Copia inmutable; los síntomas solo se agregan con agregar_sintoma()."""
         return tuple(self._sintomas)
+
+    @property
+    def sintomas_efectivos(self) -> tuple[str, ...]:
+        """
+        Síntomas que se usan para el diagnóstico: si la temperatura indica fiebre
+        y no se escribió el síntoma, se agrega 'fiebre' automáticamente.
+        """
+        if self.signos and self.signos.tiene_fiebre and "fiebre" not in self._sintomas:
+            return self.sintomas + ("fiebre",)
+        return self.sintomas
 
     def agregar_sintoma(self, sintoma: str):
         normalizado = normalizar_sintoma(sintoma)

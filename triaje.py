@@ -18,6 +18,40 @@ if TYPE_CHECKING:  # solo para anotaciones; evita importaciones circulares
     from pacientes import Paciente, SignosVitales
     from puente_prolog import MotorDiagnostico
 
+# ==========================================
+# UMBRALES DE TRIAJE
+# Los mismos valores que usa nivel_triaje/7 en motor_diagnostico.pl
+# ==========================================
+
+# Saturación de O2 (%)
+SATURACION_ROJA = 90          # por debajo de este valor: Roja
+SATURACION_AMARILLA = 94      # entre SATURACION_ROJA y este valor: Amarilla
+
+# Presión sistólica (mmHg)
+PRESION_ROJA = 180            # por encima de este valor: Roja
+PRESION_AMARILLA = 140        # entre PRESION_AMARILLA y PRESION_ROJA: Amarilla
+
+# Temperatura (°C)
+TEMPERATURA_ROJA_ALTA = 40.0  # a partir de aquí: Roja
+TEMPERATURA_ROJA_BAJA = 35.0  # por debajo de aquí: Roja
+TEMPERATURA_AMARILLA = 39.0   # a partir de aquí: Amarilla
+TEMPERATURA_RIESGO_ANCIANO = 38.5  # con edad avanzada sube un nivel
+
+# Frecuencia cardíaca (lpm)
+FRECUENCIA_CARDIACA_ROJA_ALTA = 130
+FRECUENCIA_CARDIACA_ROJA_BAJA = 40
+FRECUENCIA_CARDIACA_AMARILLA_ALTA = 100
+FRECUENCIA_CARDIACA_AMARILLA_BAJA = 50
+
+# Frecuencia respiratoria (rpm)
+FRECUENCIA_RESPIRATORIA_ROJA_ALTA = 30
+FRECUENCIA_RESPIRATORIA_ROJA_BAJA = 8
+FRECUENCIA_RESPIRATORIA_AMARILLA_ALTA = 20
+FRECUENCIA_RESPIRATORIA_AMARILLA_BAJA = 12
+
+# Edad (años) a partir de la cual la fiebre agrava el triaje
+EDAD_ADULTO_MAYOR = 65
+
 
 class NivelTriaje(Enum):
     ROJA = "Urgencia Roja"
@@ -42,6 +76,14 @@ class NivelTriaje(Enum):
                 return nivel
         raise ValueError(f"Nivel de triaje desconocido: {texto!r}")
 
+    def subir_nivel(self) -> NivelTriaje:
+        """Sube un nivel de gravedad: Verde -> Amarilla -> Roja (Roja se mantiene)."""
+        return {
+            NivelTriaje.VERDE: NivelTriaje.AMARILLA,
+            NivelTriaje.AMARILLA: NivelTriaje.ROJA,
+            NivelTriaje.ROJA: NivelTriaje.ROJA,
+        }[self]
+
 
 class ProtocoloTriaje(ABC):
     """Estrategia abstracta de clasificación de triaje."""
@@ -63,14 +105,14 @@ class ProtocoloTriaje(ABC):
 
 
 class TriajeProlog(ProtocoloTriaje):
-    """Paradigma lógico: delega en nivel_triaje/3 del motor Prolog."""
+    """Paradigma lógico: delega en nivel_triaje/7 del motor Prolog."""
 
     def __init__(self, motor: MotorDiagnostico):
         self.motor = motor
 
     @property
     def nombre(self) -> str:
-        return "Prolog (nivel_triaje/3)"
+        return "Prolog (nivel_triaje/7)"
 
     def clasificar(self, paciente: Paciente) -> NivelTriaje:
         self._signos(paciente)
@@ -82,7 +124,7 @@ class TriajeProlog(ProtocoloTriaje):
 
 
 class TriajePython(ProtocoloTriaje):
-    """Paradigma imperativo: las MISMAS reglas que nivel_triaje/3, en Python puro."""
+    """Paradigma imperativo: las MISMAS reglas que nivel_triaje/7, en Python puro."""
 
     @property
     def nombre(self) -> str:
@@ -90,9 +132,34 @@ class TriajePython(ProtocoloTriaje):
 
     def clasificar(self, paciente: Paciente) -> NivelTriaje:
         s = self._signos(paciente)
-        # Igual que los cortes de Prolog: se evalúa de mayor a menor gravedad
-        if s.saturacion < 90 or s.presion_sistolica > 180:
-            return NivelTriaje.ROJA
-        if s.saturacion <= 94 or s.presion_sistolica >= 140:
-            return NivelTriaje.AMARILLA
-        return NivelTriaje.VERDE
+
+        # Igual que los cortes de Prolog: se evalúa de mayor a menor gravedad,
+        # así el nivel base es el más grave de todos los criterios cumplidos.
+        if (
+            s.saturacion < SATURACION_ROJA
+            or s.presion_sistolica > PRESION_ROJA
+            or s.temperatura >= TEMPERATURA_ROJA_ALTA
+            or s.temperatura < TEMPERATURA_ROJA_BAJA
+            or s.frecuencia_cardiaca > FRECUENCIA_CARDIACA_ROJA_ALTA
+            or s.frecuencia_cardiaca < FRECUENCIA_CARDIACA_ROJA_BAJA
+            or s.frecuencia_respiratoria > FRECUENCIA_RESPIRATORIA_ROJA_ALTA
+            or s.frecuencia_respiratoria < FRECUENCIA_RESPIRATORIA_ROJA_BAJA
+        ):
+            base = NivelTriaje.ROJA
+        elif (
+            SATURACION_ROJA <= s.saturacion <= SATURACION_AMARILLA
+            or PRESION_AMARILLA <= s.presion_sistolica <= PRESION_ROJA
+            or s.temperatura >= TEMPERATURA_AMARILLA
+            or s.frecuencia_cardiaca > FRECUENCIA_CARDIACA_AMARILLA_ALTA
+            or s.frecuencia_cardiaca < FRECUENCIA_CARDIACA_AMARILLA_BAJA
+            or s.frecuencia_respiratoria > FRECUENCIA_RESPIRATORIA_AMARILLA_ALTA
+            or s.frecuencia_respiratoria < FRECUENCIA_RESPIRATORIA_AMARILLA_BAJA
+        ):
+            base = NivelTriaje.AMARILLA
+        else:
+            base = NivelTriaje.VERDE
+
+        # Ajuste por edad: un adulto mayor con fiebre sube un nivel
+        if paciente.edad >= EDAD_ADULTO_MAYOR and s.temperatura >= TEMPERATURA_RIESGO_ANCIANO:
+            return base.subir_nivel()
+        return base

@@ -25,7 +25,7 @@ class MediLogicGUI:
     def __init__(self, root, protocolo_triaje: ProtocoloTriaje | None = None):
         self.root = root
         self.root.title("Sistema de Diagnóstico y Analítica")
-        self.root.geometry("750x700")
+        self.root.geometry("750x770")
 
         # Historial en memoria de pacientes registrados en la sesión
         self.lista_pacientes: list[Paciente] = []
@@ -109,11 +109,19 @@ class MediLogicGUI:
         self.ent_temp = ttk.Entry(frame_vitales, width=10)
         self.ent_temp.grid(row=1, column=1, padx=5, pady=5)
 
+        ttk.Label(frame_vitales, text="Frec. Cardíaca (lpm):").grid(row=1, column=2, padx=5, pady=5, sticky="e")
+        self.ent_fc = ttk.Entry(frame_vitales, width=10)
+        self.ent_fc.grid(row=1, column=3, padx=5, pady=5)
+
+        ttk.Label(frame_vitales, text="Frec. Respiratoria (rpm):").grid(row=2, column=0, padx=5, pady=5, sticky="e")
+        self.ent_fr = ttk.Entry(frame_vitales, width=10)
+        self.ent_fr.grid(row=2, column=1, padx=5, pady=5)
+
         # Frame Síntomas
         frame_sintomas = ttk.LabelFrame(self.tab_diagnostico, text="Síntomas (separados por coma)")
         frame_sintomas.pack(fill="x", padx=10, pady=5)
 
-        ttk.Label(frame_sintomas, text="Ejemplo: fiebre, tos, dolor_cabeza, mareo").pack(anchor="w", padx=5)
+        ttk.Label(frame_sintomas, text="Ejemplo: tos, dolor de cabeza, mareo (la fiebre se detecta sola con la temperatura)").pack(anchor="w", padx=5)
         self.ent_sintomas = ttk.Entry(frame_sintomas, width=70)
         self.ent_sintomas.pack(padx=5, pady=5)
 
@@ -129,13 +137,17 @@ class MediLogicGUI:
 
         # Una sola opción de derivación: botones de radio con una variable compartida
         self.var_especialidad = tk.StringVar(value="")
+        # Se guardan para poder habilitarlos o deshabilitarlos (derivación automática)
+        self.radios_especialidad: list[ttk.Radiobutton] = []
         for i, esp in enumerate(self.especialidades):
-            ttk.Radiobutton(
+            radio = ttk.Radiobutton(
                 self.frame_derivacion,
                 text=formatear_nombre(esp),
                 value=esp,
                 variable=self.var_especialidad
-            ).grid(row=i // 3, column=i % 3, padx=10, pady=2, sticky="w")
+            )
+            radio.grid(row=i // 3, column=i % 3, padx=10, pady=2, sticky="w")
+            self.radios_especialidad.append(radio)
 
         # El botón permanece deshabilitado hasta que se evalúe un paciente
         self.btn_derivar = tk.Button(
@@ -170,12 +182,20 @@ class MediLogicGUI:
             sat = self.leer_numero(self.ent_sat, float, "La saturación de O2 debe ser un número.")
             presion = self.leer_numero(self.ent_presion, float, "La presión sistólica debe ser un número.")
             temp = self.leer_numero(self.ent_temp, float, "La temperatura debe ser un número.")
+            fc = self.leer_numero(self.ent_fc, float, "La frecuencia cardíaca debe ser un número.")
+            fr = self.leer_numero(self.ent_fr, float, "La frecuencia respiratoria debe ser un número.")
             sintomas_raw = self.ent_sintomas.get().split(',')
 
             # Crear Paciente (POO)
             id_pac = f"P-{self.contador_pacientes:03d}"
             p = Paciente(id_persona=id_pac, nombre=nombre, edad=edad, seguro="General")
-            p.registrar_signos(saturacion_oxigeno=sat, presion_sistolica=presion, temperatura=temp)
+            p.registrar_signos(
+                saturacion_oxigeno=sat,
+                presion_sistolica=presion,
+                temperatura=temp,
+                frecuencia_cardiaca=fc,
+                frecuencia_respiratoria=fr,
+            )
 
             # agregar_sintoma normaliza y descarta vacíos y repetidos
             for s in sintomas_raw:
@@ -188,8 +208,11 @@ class MediLogicGUI:
             # Guardar el NivelTriaje calculado en el paciente
             p.triaje = triaje
 
+            # Derivación automática: la decide Prolog según el nivel de triaje
+            especialidad_auto = self.motor.especialidad_por_triaje(triaje.value)
+
             # Mostrar resultado en texto
-            self.mostrar_resultado_texto(p, triaje, diagnosticos)
+            self.mostrar_resultado_texto(p, triaje, diagnosticos, especialidad_auto)
 
             # Almacenar paciente en la lista global para la analítica
             self.lista_pacientes.append(p)
@@ -197,8 +220,14 @@ class MediLogicGUI:
 
             # Preparar la derivación del paciente recién evaluado
             self.paciente_actual = p
-            self.preseleccionar_especialidades(diagnosticos)
-            self.btn_derivar.config(state=tk.NORMAL)
+            if especialidad_auto:
+                # El nivel de triaje ya impone la especialidad: se deriva solo
+                p.derivar([especialidad_auto])
+                self.var_especialidad.set(especialidad_auto)
+                self.habilitar_derivacion(False)
+            else:
+                self.habilitar_derivacion(True)
+                self.preseleccionar_especialidades(diagnosticos)
 
             # Actualizar automáticamente las pestañas dependientes
             self.actualizar_pestana_analitica()
@@ -214,7 +243,8 @@ class MediLogicGUI:
         except Exception as e:
             messagebox.showerror("Error", f"Ocurrió un error inesperado:\n{e}")
 
-    def mostrar_resultado_texto(self, paciente: Paciente, triaje: NivelTriaje, diagnosticos: dict):
+    def mostrar_resultado_texto(self, paciente: Paciente, triaje: NivelTriaje, diagnosticos: dict,
+                                especialidad_automatica: str | None = None):
         self.txt_resultados.config(state="normal")
         self.txt_resultados.delete(1.0, tk.END)
 
@@ -222,12 +252,20 @@ class MediLogicGUI:
         res += f"► TRIAJE DETERMINADO: {triaje.value}\n"
         res += "-"*50 + "\n"
 
+        # Fiebre detectada con la temperatura y no escrita como síntoma
+        if "fiebre" in paciente.sintomas_efectivos and "fiebre" not in paciente.sintomas:
+            res += "• Fiebre detectada automáticamente según la temperatura registrada.\n"
+
         if not diagnosticos:
             res += "No se hallaron coincidencias específicas de enfermedades en Prolog.\n"
         else:
             res += "DIAGNÓSTICOS PRESUNTIVOS E INFERENCIA DE ESPECIALISTA:\n"
             for enf, esp in diagnosticos.items():
                 res += f" • {formatear_nombre(enf)} -->Derivar a: {formatear_nombre(esp)}\n"
+
+        if especialidad_automatica:
+            res += "-"*50 + "\n"
+            res += f"DERIVACIÓN AUTOMÁTICA: {formatear_nombre(especialidad_automatica)}\n"
 
         self.txt_resultados.insert(tk.END, res)
         self.txt_resultados.config(state="disabled")
@@ -238,6 +276,8 @@ class MediLogicGUI:
         self.ent_sat.delete(0, tk.END)
         self.ent_presion.delete(0, tk.END)
         self.ent_temp.delete(0, tk.END)
+        self.ent_fc.delete(0, tk.END)
+        self.ent_fr.delete(0, tk.END)
         self.ent_sintomas.delete(0, tk.END)
 
     def preseleccionar_especialidades(self, diagnosticos: dict):
@@ -252,6 +292,13 @@ class MediLogicGUI:
         # Solo se puede derivar a una especialidad: se marca la primera sugerida
         elegida = next((e for e in sugeridas if e in self.especialidades), "")
         self.var_especialidad.set(elegida)
+
+    def habilitar_derivacion(self, habilitado: bool):
+        """Habilita o deshabilita los radios de especialidad y el botón de derivar."""
+        estado = tk.NORMAL if habilitado else tk.DISABLED
+        for radio in self.radios_especialidad:
+            radio.config(state=estado)
+        self.btn_derivar.config(state=estado)
 
     def derivar_paciente(self):
         if self.paciente_actual is None:
