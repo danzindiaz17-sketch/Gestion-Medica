@@ -1,6 +1,4 @@
-"""
-Integración de Python con el motor de inferencia Prolog usando pyswip.
-"""
+"""Puente entre Python y el motor de inferencia Prolog (pyswip)."""
 
 import os
 
@@ -8,7 +6,6 @@ from pyswip import Prolog
 from excepciones import MotorInferenciaError
 from pacientes import Paciente
 
-# Carpeta donde está este archivo (independiente del directorio de ejecución)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -19,22 +16,16 @@ class MotorDiagnostico:
             raise FileNotFoundError(f"No se encontró la base de conocimiento Prolog: {ruta}")
         try:
             self.prolog = Prolog()
-            # Prolog espera "/" como separador, también en Windows
             self.prolog.consult(ruta.replace("\\", "/"))
         except Exception as e:
             raise MotorInferenciaError(
                 f"No se pudo cargar la base de conocimiento Prolog '{ruta}'. Detalle: {e}"
             ) from e
         self.ruta_base = ruta
-        # Hechos agregados desde el lenguaje de reglas (para poder retirarlos)
         self.hechos_usuario: list[str] = []
 
-    # ==========================================
-    # REGLAS DEL USUARIO (lenguaje de reglas)
-    # ==========================================
     def _retirar(self, hechos: list[str]) -> None:
-        # retract/1 quita UNA cláusula que unifica; los hechos son términos
-        # cerrados (sin variables), así que se retira exactamente ese hecho
+        # retract/1 quita una cláusula; como los hechos son cerrados, quita justo ese
         for hecho in hechos:
             self._consultar(f"retract({hecho})")
 
@@ -43,13 +34,8 @@ class MotorDiagnostico:
             self._consultar(f"assertz({hecho})")
 
     def cargar_reglas_usuario(self, hechos: list[str]) -> None:
-        """
-        Reemplaza las reglas del usuario cargadas antes por estas.
-        Primero se retiran los hechos anteriores (así compilar dos veces no
-        duplica nada y una enfermedad borrada del archivo desaparece del motor)
-        y luego se agregan los nuevos con assertz. Si algo falla, se restaura
-        el estado anterior.
-        """
+        """Reemplaza las reglas del usuario cargadas antes por estas."""
+        # assertz/retract sobre predicados dynamic: consultar otro .pl reemplazaría la base
         anteriores = self.hechos_usuario
         self._retirar(anteriores)
         self.hechos_usuario = []
@@ -71,7 +57,7 @@ class MotorDiagnostico:
         self.hechos_usuario = []
 
     def _consultar(self, query: str) -> list[dict]:
-        """Ejecuta una consulta y devuelve todas sus soluciones; traduce los errores de Prolog."""
+        """Todas las soluciones de la consulta; los errores de Prolog pasan a MotorInferenciaError."""
         try:
             return list(self.prolog.query(query))
         except Exception as e:
@@ -79,8 +65,7 @@ class MotorDiagnostico:
 
     @staticmethod
     def _argumentos_triaje(paciente: Paciente) -> str:
-        """Edad y signos en el orden de nivel_triaje/7: Edad, Sat, Pres, Temp, FC, FR."""
-        # Si falta algún signo se usa un valor normal, como antes
+        """Edad y signos en el orden de nivel_triaje/7 (valores normales si faltan)."""
         signos = paciente.signos_vitales
         sat = signos.get("saturacion", 98)
         presion = signos.get("presion_sistolica", 120)
@@ -98,12 +83,7 @@ class MotorDiagnostico:
         return "Triaje Indefinido"
 
     def explicar_triaje(self, paciente: Paciente) -> dict:
-        """
-        Nivel final, nivel por constantes vitales, criterios cumplidos y ajuste
-        por edad, según triaje_explicado/10:
-        {"nivel": "Urgencia Roja", "nivel_base": "Urgencia Amarilla",
-         "motivos": ["Temperatura >= 38 °C (fiebre)"], "ajuste_edad": "Adulto mayor ..."}
-        """
+        """Nivel, nivel base, motivos y ajuste por edad según triaje_explicado/10."""
         query = (
             f"triaje_explicado({self._argumentos_triaje(paciente)}, "
             "Nivel, Base, Motivos, Ajuste)"
@@ -122,24 +102,16 @@ class MotorDiagnostico:
 
     @staticmethod
     def _lista_sintomas(paciente: Paciente) -> str:
-        """Convierte los síntomas efectivos a una lista de Prolog: ['fiebre', 'tos']."""
-        # Se usan los síntomas efectivos: la fiebre se agrega sola por la temperatura
+        """Síntomas efectivos como lista de Prolog: ['fiebre', 'tos']."""
         return "[" + ", ".join(f"'{s}'" for s in paciente.sintomas_efectivos) + "]"
 
     def diagnostico_presuntivo(self, paciente: Paciente) -> list[dict]:
-        """
-        Devuelve los diagnósticos ordenados de más a menos probable:
-        [{"enfermedad": "gripe", "porcentaje": 63, "prevalencia": 3,
-          "especialidad": "medicina_general"}, ...]
-        El porcentaje lo calcula Prolog con los pesos de sintoma_peso/3 y solo
-        se devuelven los que superan el umbral mínimo de la base de conocimiento.
-        """
+        """Diagnósticos sobre el umbral, de más a menos probable, con su especialidad."""
         query = (
             f"diagnostico_ranking({self._lista_sintomas(paciente)}, "
             "Enfermedad, Porcentaje, Prevalencia)"
         )
 
-        # Explotamos el Indeterminismo de Prolog para encontrar todas las enfermedades coincidentes
         diagnosticos = []
         for solucion in self._consultar(query):
             enfermedad = str(solucion["Enfermedad"])
@@ -150,13 +122,12 @@ class MotorDiagnostico:
                 "especialidad": self._especialidad_de(enfermedad),
             })
 
-        # Mayor porcentaje primero; a igual porcentaje, la más frecuente
-        # (prevalencia/2); si sigue el empate, orden alfabético
+        # A igual porcentaje gana la más frecuente (prevalencia/2); luego, el nombre
         diagnosticos.sort(key=lambda d: (-d["porcentaje"], -d["prevalencia"], d["enfermedad"]))
         return diagnosticos
 
     def sintomas_desconocidos(self, paciente: Paciente) -> list[str]:
-        """Síntomas del paciente que no aparecen en ninguna enfermedad (sintoma_desconocido/2)."""
+        """Síntomas que no aparecen en ninguna enfermedad (sintoma_desconocido/2)."""
         query = f"sintoma_desconocido({self._lista_sintomas(paciente)}, S)"
         return [str(sol["S"]) for sol in self._consultar(query)]
 
@@ -166,7 +137,7 @@ class MotorDiagnostico:
         return int(res[0]["U"]) if res else 0
 
     def nombres_visibles(self) -> dict[str, str]:
-        """Diccionario átomo -> texto con tildes, según nombre_visible/2."""
+        """Átomo -> texto con tildes, según nombre_visible/2."""
         return {str(sol["A"]): str(sol["T"]) for sol in self._consultar("nombre_visible(A, T)")}
 
     def _especialidad_de(self, enfermedad: str) -> str:
@@ -175,10 +146,7 @@ class MotorDiagnostico:
         return str(res[0]["Esp"]) if res else "medicina_general"
 
     def explicar_diagnostico(self, paciente: Paciente, enfermedad: str) -> dict:
-        """
-        Justificación de un diagnóstico: qué síntomas coinciden, cuáles faltan
-        y con qué peso contribuye cada uno al porcentaje calculado por Prolog.
-        """
+        """Síntomas presentes y ausentes de un diagnóstico, con sus pesos."""
         query = (
             f"explicacion_diagnostico({self._lista_sintomas(paciente)}, '{enfermedad}', "
             "Puntos, Total, Porcentaje, Presentes, PesosPresentes, Ausentes, PesosAusentes)"
@@ -204,20 +172,13 @@ class MotorDiagnostico:
         }
 
     def listar_especialidades(self) -> list[str]:
-        """
-        Obtiene todas las especialidades declaradas en el archivo .pl,
-        sin repetir y en orden alfabético.
-        """
-        # Se aprovecha el indeterminismo de Prolog para recorrer todos los hechos
+        """Especialidades declaradas, sin repetir y en orden alfabético."""
         query = "especialidad(Esp)"
         especialidades = {str(solucion["Esp"]) for solucion in self._consultar(query)}
         return sorted(especialidades)
 
     def especialidad_por_triaje(self, nivel) -> str | None:
-        """
-        Devuelve la especialidad que impone el nivel de triaje según Prolog
-        (p. ej. 'Urgencia Roja' -> emergencias) o None si no hay derivación automática.
-        """
+        """Especialidad que impone el nivel de triaje (Roja -> emergencias), o None."""
         texto = getattr(nivel, "value", nivel)
         query = f"especialidad_por_triaje('{texto}', Esp)"
         resultados = self._consultar(query)

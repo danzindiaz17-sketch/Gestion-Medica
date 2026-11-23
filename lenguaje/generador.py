@@ -1,23 +1,4 @@
-"""
-ETAPA 4 — Generación de código.
-
-Traduce el AST (ya validado) a hechos Prolog con el MISMO formato que usa
-motor_diagnostico.pl:
-
-    ESPECIALIDAD e "Texto"          ->  especialidad(e).
-                                        nombre_visible(e, 'Texto').
-    ENFERMEDAD x "Texto"            ->  nombre_visible(x, 'Texto').
-      SINTOMAS s(p), ...            ->  sintoma_peso(x, s, p).        (uno por síntoma)
-      ESPECIALISTA e                ->  especialista_recomendado(x, e).
-      PREVALENCIA rara|comun|muy_comun -> prevalencia(x, 1|2|3).      (si se omite: 1, rara)
-    síntoma nuevo s                 ->  nombre_visible(s, 'S con formato').
-
-(enfermedad_sintoma/2 no se genera: en la base es una regla que se deriva de
-sintoma_peso/3, así que las enfermedades nuevas la cumplen automáticamente.)
-
-Sin CADENA, el nombre visible se arma como el formato de respaldo de
-formatear_nombre en gui_main.py: "dolor_muscular" -> "Dolor muscular".
-"""
+"""Generación de código: traduce el AST a hechos Prolog con el formato de motor_diagnostico.pl."""
 
 from __future__ import annotations
 
@@ -45,11 +26,7 @@ class GeneradorProlog:
         self.ctx = contexto
 
     def generar(self, programa: Programa) -> tuple[list[str], str]:
-        """
-        Devuelve (hechos, codigo):
-          hechos -> lista de términos sin el punto final, listos para assertz
-          codigo -> el texto del archivo .pl, con comentarios y encabezado
-        """
+        """Devuelve (hechos para assertz, texto del archivo .pl)."""
         hechos: list[str] = []
         lineas: list[str] = [ENCABEZADO, ":- encoding(utf8).", ""]
 
@@ -69,6 +46,7 @@ class GeneradorProlog:
         sintomas_nuevos: list[str] = []
         for enf in programa.enfermedades:
             lineas.append(f"% --- ENFERMEDAD {enf.nombre} (línea {enf.linea}) ---")
+            # enfermedad_sintoma/2 no se genera: la base la deriva de sintoma_peso/3
             for s in enf.sintomas:
                 emitir(f"sintoma_peso({enf.nombre}, {s.nombre}, {s.peso})")
                 if s.nombre not in self.ctx.sintomas and s.nombre not in sintomas_nuevos:
@@ -91,7 +69,7 @@ class GeneradorProlog:
 
 
 def escribir_archivo(codigo: str, ruta: str) -> None:
-    """Guarda el código generado (p. ej. reglas/reglas_generadas.pl)."""
+    """Guarda el código generado."""
     os.makedirs(os.path.dirname(os.path.abspath(ruta)), exist_ok=True)
     with open(ruta, "w", encoding="utf-8") as f:
         f.write(codigo)

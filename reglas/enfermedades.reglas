@@ -2,7 +2,7 @@
 #  REGLAS DEL USUARIO — lenguaje de reglas del Sistema de Gestión Médica
 # =====================================================================
 # Este archivo se compila a Prolog al iniciar el programa y con el botón
-# "▶ Compilar y cargar" de la pestaña "📝 Reglas". Las enfermedades que
+# "Compilar y cargar" de la pestaña "Reglas". Las enfermedades que
 # definas aquí se suman a las de motor_diagnostico.pl.
 # La gramática completa está en GRAMATICA.md.
 #

@@ -1,15 +1,4 @@
-"""
-Gráficos de la analítica con matplotlib, dentro de la GUI.
-
-Se usa la API orientada a objetos (matplotlib.figure.Figure +
-FigureCanvasTkAgg) y NO pyplot: pyplot mantiene un registro global de
-figuras que abre ventanas sueltas y no libera la memoria si no se cierran a
-mano. Aquí hay una sola Figure que vive dentro de la pestaña y se vuelve a
-dibujar sobre sí misma.
-
-Este módulo solo DIBUJA: recibe los dicts ya calculados por las funciones
-puras de analitica.py (conteo_por_triaje, conteo_por_especialidad, ...).
-"""
+"""Gráficos de la analítica con matplotlib; solo dibuja los datos que calcula analitica.py."""
 
 from __future__ import annotations
 
@@ -21,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 
+# Figure + FigureCanvasTkAgg y no pyplot: pyplot abre ventanas sueltas y retiene las figuras
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.colors import to_hex, to_rgb
 from matplotlib.figure import Figure
@@ -36,24 +26,23 @@ TAMANO_TITULO = 12
 TAMANO_EJES = 10
 TAMANO_MARCAS = 9
 
-COLOR_BARRAS = "#1565c0"       # especialidades, síntomas y edades no vulnerables
-COLOR_VULNERABLE = "#e65100"   # grupos de edad 0-4 y 65+
+COLOR_BARRAS = "#1565c0"
+COLOR_VULNERABLE = "#e65100"
 COLOR_TEXTO_SUAVE = "#555555"
 
 
 def intensificar(color: str, saturacion: float = 1.25, luminosidad: float = 0.9) -> str:
-    """Versión más saturada y algo más oscura de un color (para que destaque en barras)."""
+    """Versión más saturada y algo más oscura de un color."""
     h, l, s = colorsys.rgb_to_hls(*to_rgb(color))
     return to_hex(colorsys.hls_to_rgb(h, l * luminosidad, min(s * saturacion, 1.0)))
 
 
-# "Roja" -> color intenso de NivelTriaje.ROJA, etc.
 COLOR_TRIAJE = {etiqueta: intensificar(nivel.color) for nivel, etiqueta in ETIQUETA_TRIAJE.items()}
 
 
 @dataclass
 class DatosGraficos:
-    """Lo que se dibuja: los 4 dicts de analitica.py y el total de pacientes."""
+    """Los 4 conteos de analitica.py y el total de pacientes."""
     total: int = 0
     triaje: dict[str, int] = field(default_factory=dict)
     especialidades: dict[str, int] = field(default_factory=dict)
@@ -61,12 +50,8 @@ class DatosGraficos:
     edades: dict[str, int] = field(default_factory=dict)
 
 
-# ==========================================
-# DIBUJO (sin Tk: también sirve para generar el PNG en pruebas)
-# ==========================================
 def crear_figura() -> Figure:
-    # layout="tight": tight_layout se vuelve a aplicar en cada dibujo, así la
-    # figura se reacomoda cuando cambia el tamaño de la ventana y no se corta.
+    # layout="tight" se reaplica en cada dibujo: la figura se adapta al tamaño de la ventana
     return Figure(figsize=(10, 6.5), dpi=100, layout="tight", facecolor="white")
 
 
@@ -79,7 +64,7 @@ def _estilo_ejes(ax, titulo: str, xlabel: str = "", ylabel: str = "") -> None:
 
 
 def _etiquetas(textos, ancho: int = 28) -> list[str]:
-    """Parte en dos líneas solo los nombres muy largos, para que no se coman el gráfico."""
+    """Parte en dos líneas los nombres muy largos."""
     return [textwrap.fill(t, ancho) for t in textos]
 
 
@@ -89,7 +74,7 @@ def _barras_verticales(ax, datos: dict[str, int], colores, titulo: str, xlabel: 
     ax.bar_label(barras, padding=3, fontsize=TAMANO_MARCAS, fontweight="bold")
     _estilo_ejes(ax, titulo, xlabel, "Pacientes")
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.margins(y=margen_superior)  # espacio para el número encima de la barra más alta
+    ax.margins(y=margen_superior)  # deja lugar al número sobre la barra más alta
 
 
 def _barras_horizontales(ax, datos: dict[str, int], titulo: str, xlabel: str) -> None:
@@ -101,14 +86,14 @@ def _barras_horizontales(ax, datos: dict[str, int], titulo: str, xlabel: str) ->
         return
     barras = ax.barh(_etiquetas(datos), list(datos.values()), color=COLOR_BARRAS, height=0.6)
     ax.bar_label(barras, padding=3, fontsize=TAMANO_MARCAS)
-    ax.invert_yaxis()  # el mayor arriba
+    ax.invert_yaxis()
     _estilo_ejes(ax, titulo, xlabel)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.margins(x=0.12)  # espacio para el número al final de la barra más larga
+    ax.margins(x=0.12)
 
 
 def dibujar_graficos(figura: Figure, datos: DatosGraficos) -> None:
-    """Redibuja la figura completa: 2x2 gráficos, o el mensaje si no hay pacientes."""
+    """Redibuja la figura: 2x2 gráficos, o el mensaje si no hay pacientes."""
     figura.clear()
     if datos.total == 0:
         figura.text(0.5, 0.5, MENSAJE_SIN_DATOS, ha="center", va="center",
@@ -131,29 +116,22 @@ def dibujar_graficos(figura: Figure, datos: DatosGraficos) -> None:
                        [COLOR_VULNERABLE if g in GRUPOS_VULNERABLES else COLOR_BARRAS
                         for g in datos.edades],
                        "Pacientes por grupo de edad", "Edad (años)",
-                       margen_superior=0.35)  # más alto: deja lugar a la leyenda
+                       margen_superior=0.35)
     ax_edad.legend(handles=[Patch(color=COLOR_VULNERABLE, label="Vulnerables en el triaje (suben con fiebre)"),
                             Patch(color=COLOR_BARRAS, label="Resto")],
                    fontsize=TAMANO_MARCAS - 1, frameon=False, loc="upper center", ncol=2)
 
 
-# ==========================================
-# PESTAÑA DE LA GUI
-# ==========================================
 class PestanaGraficos:
-    """
-    Pestaña "📈 Gráficos": la figura embebida con FigureCanvasTkAgg y los
-    botones Actualizar y Guardar como PNG. obtener_datos() la provee la GUI
-    principal y devuelve un DatosGraficos con el historial actual.
-    """
+    """Pestaña Gráficos: la figura embebida y los botones Actualizar y Guardar como PNG."""
 
     def __init__(self, contenedor: ttk.Frame, obtener_datos: Callable[[], DatosGraficos]):
         self.obtener_datos = obtener_datos
 
         barra = ttk.Frame(contenedor)
         barra.pack(fill="x", padx=10, pady=(8, 0))
-        for texto, color, comando in [("🔄 Actualizar", "#1565c0", self.actualizar),
-                                      ("🖼 Guardar como PNG", "#2e7d32", self.guardar_png)]:
+        for texto, color, comando in [("Actualizar", "#1565c0", self.actualizar),
+                                      ("Guardar como PNG", "#2e7d32", self.guardar_png)]:
             tk.Button(barra, text=texto, bg=color, fg="white", activebackground=color,
                       activeforeground="white", font=("Arial", 10, "bold"), cursor="hand2",
                       command=comando).pack(side="left", padx=(0, 6))
@@ -164,8 +142,7 @@ class PestanaGraficos:
         self.canvas = FigureCanvasTkAgg(self.figura, master=contenedor)
         self._dibujo_pendiente: str | None = None
         widget = self.widget = self.canvas.get_tk_widget()
-        # Tamaño pedido modesto: la ventana no crece por la figura; luego el
-        # lienzo ocupa todo el espacio y la figura se redimensiona con él.
+        # Tamaño pedido modesto para que la figura no agrande la ventana
         widget.configure(width=760, height=460, highlightthickness=0)
         widget.pack(fill="both", expand=True, padx=10, pady=8)
         widget.bind("<Destroy>", self._cancelar_pendientes, add="+")
@@ -173,8 +150,7 @@ class PestanaGraficos:
 
     def actualizar(self) -> None:
         dibujar_graficos(self.figura, self.obtener_datos())
-        # El rasterizado se hace una sola vez cuando Tk queda libre: si en la
-        # misma acción se actualiza varias veces, se dibuja una vez.
+        # Se rasteriza una sola vez cuando Tk queda libre, aunque se actualice varias veces
         if self._dibujo_pendiente is None:
             self._dibujo_pendiente = self.widget.after_idle(self._dibujar)
 
@@ -183,11 +159,7 @@ class PestanaGraficos:
         self.canvas.draw()
 
     def _cancelar_pendientes(self, evento) -> None:
-        """
-        Al cerrar la ventana se cancelan los dibujos pendientes (el nuestro y el
-        que matplotlib programa al redimensionar); si no, Tk intenta ejecutarlos
-        sobre un widget destruido ("invalid command name ...idle_draw").
-        """
+        """Cancela los dibujos pendientes al cerrar (evita "invalid command name ...idle_draw")."""
         if evento.widget is not self.widget:
             return
         for id_pendiente in (self._dibujo_pendiente, getattr(self.canvas, "_idle_draw_id", None)):
@@ -206,7 +178,7 @@ class PestanaGraficos:
             initialfile=f"graficos_pacientes_{datetime.now():%Y-%m-%d}.png",
         )
         if not ruta:
-            return  # el usuario canceló
+            return
         try:
             self.figura.savefig(ruta, dpi=DPI_PNG, facecolor="white")
         except OSError as e:

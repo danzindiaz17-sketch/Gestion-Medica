@@ -1,12 +1,4 @@
-"""
-Compilador completo: encadena las cuatro etapas.
-
-    texto --lexer--> tokens --parser--> AST --semántico--> AST validado --generador--> Prolog
-
-Las etapas léxica, sintáctica y semántica se ejecutan siempre (gracias a la
-recuperación de errores), de modo que se informan todos los problemas de una
-vez. El código Prolog solo se genera si no hubo ningún error.
-"""
+"""Compilador: encadena lexer, parser, análisis semántico y generador."""
 
 from __future__ import annotations
 
@@ -27,7 +19,7 @@ class ResultadoCompilacion:
     advertencias: list[ErrorCompilacion] = field(default_factory=list)
     codigo_prolog: str = ""
     ast: Programa | None = None
-    hechos: list[str] = field(default_factory=list)  # términos para assertz (sin el punto)
+    hechos: list[str] = field(default_factory=list)  # para assertz, sin el punto final
 
     @property
     def num_enfermedades(self) -> int:
@@ -48,22 +40,16 @@ class ResultadoCompilacion:
 
 def compilar(texto: str, contexto: ContextoBase | None = None,
              ruta_salida: str | None = None) -> ResultadoCompilacion:
-    """
-    Compila un programa del lenguaje de reglas.
-      contexto    -> lo que ya define la base (por defecto se lee motor_diagnostico.pl)
-      ruta_salida -> si se da y la compilación es correcta, guarda allí el .pl generado
-    """
+    """Compila el texto; si no hay errores y se da ruta_salida, guarda el .pl generado."""
     contexto = contexto or ContextoBase.desde_archivo_pl()
 
-    # 1. Léxico
     lexer = Lexer(texto)
     tokens = lexer.analizar()
 
-    # 2. Sintáctico
     parser = Parser(tokens)
     ast = parser.programa()
 
-    # 3. Semántico (sobre las sentencias que sí se pudieron analizar)
+    # Gracias a la recuperación de errores se analiza todo y se informan todos los errores
     semantico = AnalizadorSemantico(contexto)
     semantico.analizar(ast)
 
@@ -73,7 +59,6 @@ def compilar(texto: str, contexto: ContextoBase | None = None,
     if errores:
         return ResultadoCompilacion(False, errores, advertencias, ast=ast)
 
-    # 4. Generación de código
     hechos, codigo = GeneradorProlog(contexto).generar(ast)
     if ruta_salida:
         escribir_archivo(codigo, ruta_salida)

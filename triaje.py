@@ -1,10 +1,4 @@
-"""
-Clasificación de triaje con el patrón Strategy.
-
-Strategy permite cambiar el protocolo de triaje sin tocar la GUI (se inyecta
-por constructor) y sirve para comparar el paradigma lógico (reglas en Prolog)
-con el imperativo (las mismas reglas en Python).
-"""
+"""Triaje con el patrón Strategy: las mismas reglas en Prolog y en Python."""
 
 from __future__ import annotations
 
@@ -16,48 +10,37 @@ from typing import TYPE_CHECKING
 from excepciones import DatoPacienteInvalidoError, MotorInferenciaError
 from pacientes import UMBRAL_FIEBRE
 
-if TYPE_CHECKING:  # solo para anotaciones; evita importaciones circulares
+if TYPE_CHECKING:  # evita importaciones circulares
     from pacientes import Paciente, SignosVitales
     from puente_prolog import MotorDiagnostico
 
-# ==========================================
-# UMBRALES DE TRIAJE
-# Los mismos valores que usan criterio_rojo/6 y criterio_amarillo/6
-# en motor_diagnostico.pl
-# ==========================================
+# Umbrales: deben coincidir con criterio_rojo/6 y criterio_amarillo/6 de motor_diagnostico.pl
+SATURACION_ROJA = 90
+SATURACION_AMARILLA = 94
 
-# Saturación de O2 (%)
-SATURACION_ROJA = 90          # por debajo de este valor: Roja
-SATURACION_AMARILLA = 94      # entre SATURACION_ROJA y este valor: Amarilla
+PRESION_ROJA = 180
+PRESION_AMARILLA = 140
+PRESION_HIPOTENSION = 90
 
-# Presión sistólica (mmHg)
-PRESION_ROJA = 180            # por encima de este valor: Roja
-PRESION_AMARILLA = 140        # entre PRESION_AMARILLA y PRESION_ROJA: Amarilla
-PRESION_HIPOTENSION = 90      # por debajo de este valor: Roja
+TEMPERATURA_ROJA_ALTA = 40.0
+TEMPERATURA_ROJA_BAJA = 35.0
+TEMPERATURA_AMARILLA = UMBRAL_FIEBRE
 
-# Temperatura (°C)
-TEMPERATURA_ROJA_ALTA = 40.0  # a partir de aquí: Roja
-TEMPERATURA_ROJA_BAJA = 35.0  # por debajo de aquí: Roja
-TEMPERATURA_AMARILLA = UMBRAL_FIEBRE  # 38 °C, el mismo de la detección automática
-
-# Frecuencia cardíaca (lpm)
 FRECUENCIA_CARDIACA_ROJA_ALTA = 130
 FRECUENCIA_CARDIACA_ROJA_BAJA = 40
 FRECUENCIA_CARDIACA_AMARILLA_ALTA = 100
 FRECUENCIA_CARDIACA_AMARILLA_BAJA = 50
 
-# Frecuencia respiratoria (rpm)
 FRECUENCIA_RESPIRATORIA_ROJA_ALTA = 30
 FRECUENCIA_RESPIRATORIA_ROJA_BAJA = 8
 FRECUENCIA_RESPIRATORIA_AMARILLA_ALTA = 20
 FRECUENCIA_RESPIRATORIA_AMARILLA_BAJA = 12
 
-# Edades vulnerables: con fiebre (>= UMBRAL_FIEBRE) suben un nivel
-EDAD_ADULTO_MAYOR = 65        # a partir de esta edad
-EDAD_NINO = 5                 # por debajo de esta edad
+# Con fiebre suben un nivel: edad >= EDAD_ADULTO_MAYOR o < EDAD_NINO
+EDAD_ADULTO_MAYOR = 65
+EDAD_NINO = 5
 
-# Motivos: textos idénticos a los de motor_diagnostico.pl, para que la
-# explicación de ambos protocolos sea la misma
+# Textos idénticos a los del .pl, para que ambos protocolos expliquen igual
 MOTIVO_AJUSTE_ADULTO_MAYOR = "Adulto mayor (>= 65 años) con fiebre (>= 38 °C): sube un nivel"
 MOTIVO_AJUSTE_NINO = "Niño menor de 5 años con fiebre (>= 38 °C): sube un nivel"
 
@@ -106,10 +89,10 @@ class NivelTriaje(Enum):
 @dataclass(frozen=True)
 class ExplicacionTriaje:
     """Por qué el paciente recibió su nivel de triaje."""
-    nivel: NivelTriaje              # nivel final
-    nivel_base: NivelTriaje         # nivel solo por constantes vitales
-    motivos: tuple[str, ...]        # criterios del nivel base que se cumplen
-    ajuste_edad: str | None         # motivo del ajuste por edad, o None
+    nivel: NivelTriaje
+    nivel_base: NivelTriaje         # solo por constantes vitales, antes del ajuste por edad
+    motivos: tuple[str, ...]
+    ajuste_edad: str | None
 
 
 def _criterios_rojos(s: SignosVitales) -> list[str]:
@@ -198,7 +181,7 @@ class TriajeProlog(ProtocoloTriaje):
 
 
 class TriajePython(ProtocoloTriaje):
-    """Paradigma imperativo: las MISMAS reglas que nivel_triaje/7, en Python puro."""
+    """Paradigma imperativo: las mismas reglas que nivel_triaje/7, en Python."""
 
     @property
     def nombre(self) -> str:
@@ -210,8 +193,7 @@ class TriajePython(ProtocoloTriaje):
     def explicar(self, paciente: Paciente) -> ExplicacionTriaje:
         s = self._signos(paciente)
 
-        # Igual que los cortes de Prolog: se evalúa de mayor a menor gravedad,
-        # así el nivel base es el más grave de todos los criterios cumplidos.
+        # De mayor a menor gravedad, como los cortes de nivel_base/6 en Prolog
         motivos = _criterios_rojos(s)
         if motivos:
             base = NivelTriaje.ROJA
@@ -219,7 +201,6 @@ class TriajePython(ProtocoloTriaje):
             motivos = _criterios_amarillos(s)
             base = NivelTriaje.AMARILLA if motivos else NivelTriaje.VERDE
 
-        # Ajuste por edad: adulto mayor o niño pequeño con fiebre sube un nivel
         ajuste = None
         if s.temperatura >= UMBRAL_FIEBRE:
             if paciente.edad >= EDAD_ADULTO_MAYOR:

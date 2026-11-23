@@ -1,7 +1,4 @@
-"""
-Módulo Analítico.
-Aplica Funciones de Orden Superior (map, filter, reduce), Numpy y Pandas.
-"""
+"""Analítica del historial con programación funcional, NumPy y Pandas."""
 
 from collections import Counter
 from collections.abc import Callable
@@ -25,7 +22,7 @@ def _sin_formato(atomo: str) -> str:
 class AnalizadorSalud:
     @staticmethod
     def calcular_promedio_edad(pacientes: list[Paciente]) -> float:
-        """Uso de Numpy para cálculo estadístico de edades."""
+        """Promedio de edad con NumPy (0.0 si no hay pacientes)."""
         if not pacientes:
             return 0.0
         edades = np.array([p.edad for p in pacientes])
@@ -33,7 +30,7 @@ class AnalizadorSalud:
 
     @staticmethod
     def contar_total_sintomas(pacientes: list[Paciente]) -> int:
-        """Programación Funcional: reduce() y map() para acumular todos los síntomas."""
+        """Total de síntomas registrados, con map y reduce."""
         if not pacientes:
             return 0
         cantidades = map(lambda p: len(p.sintomas), pacientes)
@@ -41,10 +38,7 @@ class AnalizadorSalud:
 
     @staticmethod
     def obtener_pacientes_fiebre(pacientes: list[Paciente], temp_corte: float | None = None) -> list[Paciente]:
-        """
-        Programación Funcional: filter() con una función predicado.
-        Sin temp_corte usa SignosVitales.tiene_fiebre (>= 38 °C); con temp_corte usa ese umbral.
-        """
+        """Pacientes con fiebre (>= 38 °C, o >= temp_corte si se indica), con filter."""
         def con_fiebre(p: Paciente) -> bool:
             if p.signos is None:
                 return False
@@ -57,11 +51,7 @@ class AnalizadorSalud:
     @staticmethod
     def generar_dataframe_pacientes(pacientes: list[Paciente],
                                     formatear: Callable[[str], str] | None = None) -> pd.DataFrame:
-        """
-        Generación de dataset estructurado usando Pandas.
-        formatear convierte átomos en texto legible ("dolor_cabeza" -> "Dolor de cabeza");
-        sin él, síntomas, diagnóstico y derivación quedan como átomos de Prolog.
-        """
+        """DataFrame del historial; formatear convierte los átomos en texto legible."""
         if not pacientes:
             return pd.DataFrame(columns=COLUMNAS)
         fmt = formatear or _sin_formato
@@ -70,7 +60,7 @@ class AnalizadorSalud:
             d = p.diagnostico_principal
             if d is None:
                 return "Sin diagnóstico"
-            # Con formato se usa el nombre con que se mostró al evaluarlo (historial)
+            # Se prefiere el nombre con que se mostró al evaluarlo: puede ya no estar en la base
             nombre = d.get("nombre") if formatear and d.get("nombre") else fmt(d["enfermedad"])
             return f"{nombre} ({d['porcentaje']} %)"
 
@@ -96,31 +86,16 @@ class AnalizadorSalud:
     @staticmethod
     def exportar_csv(pacientes: list[Paciente], ruta: str,
                      formatear: Callable[[str], str] | None = None) -> int:
-        """
-        Exporta el dataset a CSV con nombres legibles.
-        - Separador ";": Excel con configuración regional en español usa la coma
-          como separador decimal y espera ";" entre columnas. Con "," lo abre
-          todo en la columna A.
-        - utf-8-sig (UTF-8 con BOM) para que Excel reconozca la codificación y
-          muestre las tildes.
-        - Decimales con punto (36.8).
-        Devuelve la cantidad de filas exportadas.
-        """
+        """Exporta el historial a CSV y devuelve la cantidad de filas."""
         df = AnalizadorSalud.generar_dataframe_pacientes(pacientes, formatear)
+        # ";" y BOM: Excel en español usa la coma como decimal y sin BOM no muestra las tildes
         df.to_csv(ruta, index=False, sep=";", decimal=".", encoding="utf-8-sig")
         return len(df)
 
     @staticmethod
     def exportar_excel(pacientes: list[Paciente], ruta: str,
                        formatear: Callable[[str], str] | None = None) -> int:
-        """
-        Exporta el dataset a .xlsx con pandas + openpyxl:
-        - encabezados en negrita y fila de encabezado congelada;
-        - ancho de columnas ajustado al contenido;
-        - edad y signos vitales como números y la fecha como fecha de Excel,
-          no como texto, para poder ordenar, filtrar y calcular.
-        Devuelve la cantidad de filas exportadas.
-        """
+        """Exporta el historial a .xlsx con formato y devuelve la cantidad de filas."""
         from openpyxl.styles import Font
         from openpyxl.utils import get_column_letter
 
@@ -145,23 +120,14 @@ class AnalizadorSalud:
         return len(df)
 
 
-# ==========================================
-# DATOS PARA LOS GRÁFICOS
-# Se separan los datos del dibujo: estas funciones son PURAS (no usan
-# matplotlib ni la interfaz, no modifican los pacientes y con la misma lista
-# devuelven siempre lo mismo), así se pueden probar sin abrir ventanas.
-# graficos.py solo recibe los dicts ya calculados y los dibuja.
-# Todas devuelven un dict ya ordenado para mostrar.
-# ==========================================
+# Datos de los gráficos: funciones puras, separadas del dibujo (graficos.py)
+# para poder probarlas sin interfaz.
 
-# Etiqueta corta de cada nivel ("Urgencia Roja" -> "Roja"), de mayor a menor gravedad
 ETIQUETA_TRIAJE = {nivel: nivel.value.removeprefix("Urgencia ") for nivel in NivelTriaje}
 
 SIN_DERIVAR = "Sin derivar"
 
-# Grupos de edad alineados con el ajuste por edad del triaje: los menores de
-# EDAD_NINO (5) y los de EDAD_ADULTO_MAYOR (65) o más suben un nivel con fiebre.
-# (etiqueta, edad mínima, edad máxima incluida; None = sin tope)
+# Alineados con el ajuste por edad del triaje; (etiqueta, mínima, máxima incluida o None)
 GRUPOS_EDAD = [
     (f"0-{EDAD_NINO - 1}", 0, EDAD_NINO - 1),
     (f"{EDAD_NINO}-17", EDAD_NINO, 17),
@@ -169,27 +135,23 @@ GRUPOS_EDAD = [
     (f"40-{EDAD_ADULTO_MAYOR - 1}", 40, EDAD_ADULTO_MAYOR - 1),
     (f"{EDAD_ADULTO_MAYOR}+", EDAD_ADULTO_MAYOR, None),
 ]
-# Grupos que el triaje trata como vulnerables (se destacan en el gráfico)
 GRUPOS_VULNERABLES = (GRUPOS_EDAD[0][0], GRUPOS_EDAD[-1][0])
 
 
 def _ordenar_por_cantidad(conteo: Counter) -> dict[str, int]:
-    """De mayor a menor cantidad; a igual cantidad, alfabético (resultado estable)."""
+    """De mayor a menor; a igual cantidad, alfabético."""
     return dict(sorted(conteo.items(), key=lambda par: (-par[1], par[0])))
 
 
 def conteo_por_triaje(pacientes: list[Paciente]) -> dict[str, int]:
-    """{"Roja": n, "Amarilla": n, "Verde": n}: siempre los 3 niveles, aunque sea 0."""
+    """Pacientes por nivel: siempre Roja, Amarilla y Verde, aunque sea 0."""
     conteo = Counter(map(lambda p: p.triaje, filter(lambda p: p.triaje is not None, pacientes)))
     return {etiqueta: conteo[nivel] for nivel, etiqueta in ETIQUETA_TRIAJE.items()}
 
 
 def conteo_por_especialidad(pacientes: list[Paciente],
                             formatear: Callable[[str], str] | None = None) -> dict[str, int]:
-    """
-    Derivaciones por especialidad, de mayor a menor. Un paciente sin derivar
-    cuenta en "Sin derivar"; uno derivado a dos especialidades cuenta en ambas.
-    """
+    """Derivaciones por especialidad (incluida "Sin derivar"), de mayor a menor."""
     fmt = formatear or _sin_formato
     destinos = chain.from_iterable(
         map(lambda p: [fmt(e) for e in p.derivaciones] or [SIN_DERIVAR], pacientes))
@@ -198,7 +160,7 @@ def conteo_por_especialidad(pacientes: list[Paciente],
 
 def sintomas_mas_frecuentes(pacientes: list[Paciente], n: int = 10,
                             formatear: Callable[[str], str] | None = None) -> dict[str, int]:
-    """Los n síntomas más frecuentes (con nombre legible si se da formatear), de mayor a menor."""
+    """Los n síntomas más frecuentes, de mayor a menor."""
     fmt = formatear or _sin_formato
     conteo = Counter(map(fmt, chain.from_iterable(map(lambda p: p.sintomas, pacientes))))
     return dict(list(_ordenar_por_cantidad(conteo).items())[:max(n, 0)])
@@ -211,6 +173,6 @@ def grupo_edad(edad: int) -> str:
 
 
 def conteo_por_grupo_edad(pacientes: list[Paciente]) -> dict[str, int]:
-    """Pacientes por grupo de edad, siempre los 5 grupos y en orden de edad."""
+    """Pacientes por grupo de edad, siempre los 5 grupos en orden."""
     conteo = Counter(map(lambda p: grupo_edad(p.edad), pacientes))
     return {etiqueta: conteo[etiqueta] for etiqueta, _, _ in GRUPOS_EDAD}

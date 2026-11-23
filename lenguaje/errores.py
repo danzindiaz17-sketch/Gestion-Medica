@@ -9,7 +9,7 @@ SEMANTICO = "semántico"
 
 @dataclass(frozen=True)
 class ErrorCompilacion:
-    etapa: str          # LEXICO, SINTACTICO o SEMANTICO
+    etapa: str
     linea: int
     columna: int
     mensaje: str
