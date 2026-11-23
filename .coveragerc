@@ -1,0 +1,6 @@
+[run]
+# Se mide el código del programa, no el de las propias pruebas
+omit =
+    tests/*
+    .venv/*
+    venv/*

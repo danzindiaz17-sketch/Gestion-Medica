@@ -1,0 +1,32 @@
+# =====================================================================
+#  REGLAS DEL USUARIO — lenguaje de reglas del Sistema de Gestión Médica
+# =====================================================================
+# Este archivo se compila a Prolog al iniciar el programa y con el botón
+# "▶ Compilar y cargar" de la pestaña "📝 Reglas". Las enfermedades que
+# definas aquí se suman a las de motor_diagnostico.pl.
+# La gramática completa está en GRAMATICA.md.
+#
+#  ESPECIALIDAD nombre "Nombre visible"     declara una especialidad nueva
+#                                           (el texto entre comillas es opcional)
+#
+#  ENFERMEDAD nombre "Nombre visible"       el texto entre comillas es opcional
+#    SINTOMAS sintoma(peso), sintoma(peso), ...
+#    ESPECIALISTA especialidad
+#    PREVALENCIA rara | comun | muy_comun   (opcional; si falta: rara)
+#  FIN
+#
+#  - Los nombres van en minúsculas, sin tildes ni espacios: dolor_muscular
+#  - Los pesos son enteros de 1 a 5 (como en sintoma_peso/3): cuanto más
+#    característico es el síntoma, más pesa.
+#  - El especialista debe existir en la base o declararse con ESPECIALIDAD.
+#  - Todo lo que sigue a # hasta el final de la línea es un comentario.
+#
+#  Ejemplo (quita los # del principio de cada línea para activarlo):
+#
+# ESPECIALIDAD ejemplo_especialidad "Especialidad de ejemplo"
+#
+# ENFERMEDAD enfermedad_ejemplo "Enfermedad de ejemplo"
+#   SINTOMAS fiebre(2), sintoma_ejemplo(4), cansancio(1)
+#   ESPECIALISTA ejemplo_especialidad
+#   PREVALENCIA rara
+# FIN

@@ -1,0 +1,29 @@
+# Pruebas automáticas en cada push: pytest (Python) y plunit (Prolog).
+name: Pruebas
+
+on: [push, pull_request]
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar SWI-Prolog
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y swi-prolog-nox
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      # Las pruebas marcadas "tk" necesitan Tkinter: no se ejecutan aquí
+      - name: pytest
+        run: python -m pytest -v -m "not tk" --cov=. --cov-report=term-missing
+
+      - name: plunit
+        run: swipl -g run_tests -t halt tests/test_motor.plt
