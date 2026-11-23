@@ -3,11 +3,14 @@ Módulo Analítico.
 Aplica Funciones de Orden Superior (map, filter, reduce), Numpy y Pandas.
 """
 
+from collections import Counter
 from collections.abc import Callable
 from functools import reduce
+from itertools import chain
 import numpy as np
 import pandas as pd
 from pacientes import Paciente
+from triaje import EDAD_ADULTO_MAYOR, EDAD_NINO, NivelTriaje
 
 COLUMNAS = ["ID", "Fecha", "Nombre", "Edad", "Sat. O2 (%)", "P. Sistólica", "Temp (°C)",
             "FC (lpm)", "FR (rpm)", "Triaje", "Síntomas", "Diagnóstico principal", "Derivación"]
@@ -140,3 +143,74 @@ class AnalizadorSalud:
                     for v in df[columna]]
                 ws.column_dimensions[letra].width = min(max(map(len, textos)) + 2, 60)
         return len(df)
+
+
+# ==========================================
+# DATOS PARA LOS GRÁFICOS
+# Se separan los datos del dibujo: estas funciones son PURAS (no usan
+# matplotlib ni la interfaz, no modifican los pacientes y con la misma lista
+# devuelven siempre lo mismo), así se pueden probar sin abrir ventanas.
+# graficos.py solo recibe los dicts ya calculados y los dibuja.
+# Todas devuelven un dict ya ordenado para mostrar.
+# ==========================================
+
+# Etiqueta corta de cada nivel ("Urgencia Roja" -> "Roja"), de mayor a menor gravedad
+ETIQUETA_TRIAJE = {nivel: nivel.value.removeprefix("Urgencia ") for nivel in NivelTriaje}
+
+SIN_DERIVAR = "Sin derivar"
+
+# Grupos de edad alineados con el ajuste por edad del triaje: los menores de
+# EDAD_NINO (5) y los de EDAD_ADULTO_MAYOR (65) o más suben un nivel con fiebre.
+# (etiqueta, edad mínima, edad máxima incluida; None = sin tope)
+GRUPOS_EDAD = [
+    (f"0-{EDAD_NINO - 1}", 0, EDAD_NINO - 1),
+    (f"{EDAD_NINO}-17", EDAD_NINO, 17),
+    ("18-39", 18, 39),
+    (f"40-{EDAD_ADULTO_MAYOR - 1}", 40, EDAD_ADULTO_MAYOR - 1),
+    (f"{EDAD_ADULTO_MAYOR}+", EDAD_ADULTO_MAYOR, None),
+]
+# Grupos que el triaje trata como vulnerables (se destacan en el gráfico)
+GRUPOS_VULNERABLES = (GRUPOS_EDAD[0][0], GRUPOS_EDAD[-1][0])
+
+
+def _ordenar_por_cantidad(conteo: Counter) -> dict[str, int]:
+    """De mayor a menor cantidad; a igual cantidad, alfabético (resultado estable)."""
+    return dict(sorted(conteo.items(), key=lambda par: (-par[1], par[0])))
+
+
+def conteo_por_triaje(pacientes: list[Paciente]) -> dict[str, int]:
+    """{"Roja": n, "Amarilla": n, "Verde": n}: siempre los 3 niveles, aunque sea 0."""
+    conteo = Counter(map(lambda p: p.triaje, filter(lambda p: p.triaje is not None, pacientes)))
+    return {etiqueta: conteo[nivel] for nivel, etiqueta in ETIQUETA_TRIAJE.items()}
+
+
+def conteo_por_especialidad(pacientes: list[Paciente],
+                            formatear: Callable[[str], str] | None = None) -> dict[str, int]:
+    """
+    Derivaciones por especialidad, de mayor a menor. Un paciente sin derivar
+    cuenta en "Sin derivar"; uno derivado a dos especialidades cuenta en ambas.
+    """
+    fmt = formatear or _sin_formato
+    destinos = chain.from_iterable(
+        map(lambda p: [fmt(e) for e in p.derivaciones] or [SIN_DERIVAR], pacientes))
+    return _ordenar_por_cantidad(Counter(destinos))
+
+
+def sintomas_mas_frecuentes(pacientes: list[Paciente], n: int = 10,
+                            formatear: Callable[[str], str] | None = None) -> dict[str, int]:
+    """Los n síntomas más frecuentes (con nombre legible si se da formatear), de mayor a menor."""
+    fmt = formatear or _sin_formato
+    conteo = Counter(map(fmt, chain.from_iterable(map(lambda p: p.sintomas, pacientes))))
+    return dict(list(_ordenar_por_cantidad(conteo).items())[:max(n, 0)])
+
+
+def grupo_edad(edad: int) -> str:
+    """Etiqueta del grupo de edad ("0-4", "5-17", "18-39", "40-64", "65+")."""
+    return next(etiqueta for etiqueta, minimo, maximo in GRUPOS_EDAD
+                if edad >= minimo and (maximo is None or edad <= maximo))
+
+
+def conteo_por_grupo_edad(pacientes: list[Paciente]) -> dict[str, int]:
+    """Pacientes por grupo de edad, siempre los 5 grupos y en orden de edad."""
+    conteo = Counter(map(lambda p: grupo_edad(p.edad), pacientes))
+    return {etiqueta: conteo[etiqueta] for etiqueta, _, _ in GRUPOS_EDAD}

@@ -1,6 +1,6 @@
 # Sistema de Gestión Médica
 
-Aplicación de escritorio (Tkinter) para registrar pacientes, clasificarlos por triaje y obtener diagnósticos presuntivos mediante un motor de inferencia en Prolog. Incluye derivación a especialidades y una pestaña de analítica con NumPy y Pandas.
+Aplicación de escritorio (Tkinter) para registrar pacientes, clasificarlos por triaje y obtener diagnósticos presuntivos mediante un motor de inferencia en Prolog. Incluye derivación a especialidades, una pestaña de analítica con NumPy y Pandas y gráficos con matplotlib.
 
 ## Requisitos
 
@@ -83,6 +83,25 @@ El historial de pacientes se guarda en **`datos/pacientes.json`**. La carpeta es
 - **Otras acciones en Analítica**:
   - «🗑 Eliminar paciente» borra el seleccionado, con confirmación.
   - «🧪 Cargar datos de ejemplo» agrega 20 pacientes variados, de 2 a 86 años, con los 3 niveles de triaje y fechas de los últimos 30 días. Se evalúan con el motor Prolog real y quedan marcados como ejemplo: pulsarlo de nuevo no los duplica.
+
+## Gráficos
+
+La pestaña **📈 Gráficos** resume el historial en una figura de 2×2. Se actualiza sola al iniciar, al registrar, derivar o eliminar un paciente y al cargar los datos de ejemplo. «🔄 Actualizar» la redibuja a mano y «🖼 Guardar como PNG» la guarda a 150 dpi.
+
+| Gráfico | Qué muestra |
+|---|---|
+| Pacientes por nivel de triaje | Barras Roja / Amarilla / Verde, siempre las 3 aunque alguna sea 0, con los colores del triaje en un tono más intenso y el número encima de cada barra. |
+| Derivaciones por especialidad | Barras horizontales de mayor a menor, incluida «Sin derivar». Un paciente derivado a dos especialidades cuenta en ambas. |
+| Síntomas más frecuentes | Top 10 de síntomas, con nombres legibles. |
+| Pacientes por grupo de edad | Grupos 0-4, 5-17, 18-39, 40-64 y 65+. Los grupos 0-4 y 65+ van en naranja porque son los que el triaje sube de nivel cuando hay fiebre. |
+
+Si no hay pacientes, se muestra «Sin datos: registra pacientes o carga los datos de ejemplo».
+
+**Diseño**:
+- Los datos y el dibujo están separados. Los datos salen de `conteo_por_triaje`, `conteo_por_especialidad`, `sintomas_mas_frecuentes` y `conteo_por_grupo_edad` en `analitica.py`: funciones puras, hechas con `Counter`, `map`, `filter` y `sorted`, que se pueden probar sin abrir la interfaz.
+- `graficos.py` solo recibe esos dicts y los dibuja.
+- Usa `matplotlib.figure.Figure` con `FigureCanvasTkAgg` y no `pyplot`: pyplot abre ventanas sueltas y retiene las figuras en memoria. Se reutiliza una sola figura.
+- La figura usa `layout="tight"`: se reacomoda en cada dibujo y se adapta al tamaño de la ventana sin cortarse.
 
 ## Criterios de triaje
 

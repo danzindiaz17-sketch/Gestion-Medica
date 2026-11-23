@@ -2,3 +2,4 @@ pyswip
 numpy
 pandas
 openpyxl
+matplotlib

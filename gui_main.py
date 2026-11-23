@@ -9,8 +9,10 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 
+import analitica
 from analitica import AnalizadorSalud
 from datos_ejemplo import crear_pacientes_ejemplo
+from graficos import DatosGraficos, PestanaGraficos
 from gui_reglas import PestanaReglas
 from pacientes import Paciente
 from puente_prolog import MotorDiagnostico
@@ -101,11 +103,29 @@ class MediLogicGUI:
             messagebox.showerror("Pacientes guardados",
                                  f"No se pudo leer el historial de pacientes.\nDetalle: {e}")
         self.contador_pacientes = self.siguiente_numero_paciente(self.repositorio.ultimo_id)
-        self.actualizar_pestana_analitica()
-        self.actualizar_pestana_especialidades()
+        self.actualizar_vistas()
         self.mostrar_estado_guardado()
         if self.repositorio.advertencias:
             messagebox.showwarning("Pacientes guardados", "\n\n".join(self.repositorio.advertencias))
+
+    def actualizar_vistas(self):
+        """Refresca todo lo que depende del historial: Analítica, Gráficos y Especialidades."""
+        self.actualizar_pestana_analitica()
+        self.pestana_graficos.actualizar()
+        self.actualizar_pestana_especialidades()
+
+    def datos_graficos(self) -> DatosGraficos:
+        """Datos de la pestaña Gráficos, calculados con las funciones puras de analitica.py."""
+        pacientes = self.lista_pacientes
+        nombres_guardados = self.nombres_especialidad_guardados()
+        return DatosGraficos(
+            total=len(pacientes),
+            triaje=analitica.conteo_por_triaje(pacientes),
+            especialidades=analitica.conteo_por_especialidad(
+                pacientes, lambda e: self.nombre_especialidad(e, nombres_guardados)),
+            sintomas=analitica.sintomas_mas_frecuentes(pacientes, 10, formatear_nombre),
+            edades=analitica.conteo_por_grupo_edad(pacientes),
+        )
 
     def siguiente_numero_paciente(self, ultimo_id: int = 0) -> int:
         """
@@ -161,6 +181,7 @@ class MediLogicGUI:
         self.especialidades = self.motor.listar_especialidades()
         self.construir_radios_especialidad()
         self.actualizar_pestana_especialidades()
+        self.pestana_graficos.actualizar()
 
     def ajustar_tamano_ventana(self):
         """
@@ -200,14 +221,16 @@ class MediLogicGUI:
         # Especialidades disponibles según la base de conocimiento Prolog
         self.especialidades = self.motor.listar_especialidades()
 
-        # Crear las 4 pestañas
+        # Crear las 5 pestañas
         self.tab_diagnostico = ttk.Frame(self.notebook)
         self.tab_analitica = ttk.Frame(self.notebook)
+        self.tab_graficos = ttk.Frame(self.notebook)
         self.tab_especialidades = ttk.Frame(self.notebook)
         self.tab_reglas = ttk.Frame(self.notebook)
 
         self.notebook.add(self.tab_diagnostico, text=" 🩺 Diagnóstico y Clasificación ")
         self.notebook.add(self.tab_analitica, text=" 📊 Analítica y Estadísticas ")
+        self.notebook.add(self.tab_graficos, text=" 📈 Gráficos ")
         self.notebook.add(self.tab_especialidades, text=" 🏥 Especialidades ")
         self.notebook.add(self.tab_reglas, text=" 📝 Reglas ")
 
@@ -215,6 +238,8 @@ class MediLogicGUI:
         self.build_tab_diagnostico()
         self.build_tab_analitica()
         self.build_tab_especialidades()
+        # Gráficos con matplotlib (graficos.py); los datos salen de analitica.py
+        self.pestana_graficos = PestanaGraficos(self.tab_graficos, self.datos_graficos)
         # Editor y compilador del lenguaje de reglas (gui_reglas.py)
         self.pestana_reglas = PestanaReglas(self.tab_reglas, self.motor, self.al_cargar_reglas)
 
@@ -413,8 +438,7 @@ class MediLogicGUI:
             self.guardar_pacientes()
 
             # Actualizar automáticamente las pestañas dependientes
-            self.actualizar_pestana_analitica()
-            self.actualizar_pestana_especialidades()
+            self.actualizar_vistas()
 
             # Limpiar entradas de texto
             self.limpiar_campos()
@@ -693,8 +717,7 @@ class MediLogicGUI:
         # Guardar la derivación en el objeto Paciente y en el historial
         self.paciente_actual.derivar([especialidad])
         self.guardar_pacientes()
-        self.actualizar_pestana_analitica()
-        self.actualizar_pestana_especialidades()
+        self.actualizar_vistas()
 
         messagebox.showinfo(
             "Derivación registrada",
@@ -866,8 +889,7 @@ class MediLogicGUI:
             # No se puede seguir derivando a un paciente eliminado
             self.reiniciar_evaluacion()
         self.guardar_pacientes()
-        self.actualizar_pestana_analitica()
-        self.actualizar_pestana_especialidades()
+        self.actualizar_vistas()
 
     def cargar_datos_ejemplo(self):
         """
@@ -894,8 +916,7 @@ class MediLogicGUI:
         self.lista_pacientes.extend(nuevos)
         self.contador_pacientes += len(nuevos)
         self.guardar_pacientes()
-        self.actualizar_pestana_analitica()
-        self.actualizar_pestana_especialidades()
+        self.actualizar_vistas()
         messagebox.showinfo("Datos de ejemplo", f"Se agregaron {len(nuevos)} pacientes de ejemplo.")
 
     def texto_historial(self, p: Paciente) -> str:
@@ -984,6 +1005,12 @@ class MediLogicGUI:
             return _NOMBRES_VISIBLES[esp]
         return nombres_guardados.get(esp) or formatear_nombre(esp)
 
+    def nombres_especialidad_guardados(self) -> dict[str, str]:
+        """Nombre con que se mostró cada especialidad (por si ya no está en nombre_visible/2)."""
+        return {d["especialidad"]: d["nombre_especialidad"]
+                for p in self.lista_pacientes for d in p.diagnosticos
+                if d.get("especialidad") and d.get("nombre_especialidad")}
+
     def actualizar_pestana_especialidades(self):
         """Reconstruye el árbol con TODAS las especialidades de Prolog y sus derivados."""
         for item in self.arbol_especialidades.get_children():
@@ -993,10 +1020,7 @@ class MediLogicGUI:
         # algún paciente del historial y que ya no están en la base (p. ej. una
         # especialidad del lenguaje de reglas que luego se borró)
         en_historial = {e for p in self.lista_pacientes for e in p.derivaciones}
-        # Nombre con que se mostraron en su momento (por si ya no está en nombre_visible/2)
-        nombres_guardados = {d["especialidad"]: d["nombre_especialidad"]
-                             for p in self.lista_pacientes for d in p.diagnosticos
-                             if d.get("especialidad") and d.get("nombre_especialidad")}
+        nombres_guardados = self.nombres_especialidad_guardados()
         for esp in self.especialidades + sorted(en_historial - set(self.especialidades)):
             # Programación funcional: filter sobre el historial de pacientes
             derivados = list(filter(lambda p: esp in p.derivaciones, self.lista_pacientes))
