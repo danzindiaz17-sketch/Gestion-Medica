@@ -33,22 +33,48 @@ class MotorDiagnostico:
         except Exception as e:
             raise MotorInferenciaError(f"Falló la consulta a Prolog '{query}'. Detalle: {e}") from e
 
-    def calcular_triaje(self, paciente: Paciente) -> str:
+    @staticmethod
+    def _argumentos_triaje(paciente: Paciente) -> str:
+        """Edad y signos en el orden de nivel_triaje/7: Edad, Sat, Pres, Temp, FC, FR."""
         # Si falta algún signo se usa un valor normal, como antes
-        sat = paciente.signos_vitales.get("saturacion", 98)
-        presion = paciente.signos_vitales.get("presion_sistolica", 120)
-        temp = paciente.signos_vitales.get("temperatura", 36.5)
-        fc = paciente.signos_vitales.get("frecuencia_cardiaca", 75)
-        fr = paciente.signos_vitales.get("frecuencia_respiratoria", 16)
+        signos = paciente.signos_vitales
+        sat = signos.get("saturacion", 98)
+        presion = signos.get("presion_sistolica", 120)
+        temp = signos.get("temperatura", 36.5)
+        fc = signos.get("frecuencia_cardiaca", 75)
+        fr = signos.get("frecuencia_respiratoria", 16)
+        return f"{paciente.edad}, {sat}, {presion}, {temp}, {fc}, {fr}"
 
-        query = (
-            f"nivel_triaje({paciente.edad}, {sat}, {presion}, {temp}, {fc}, {fr}, Nivel)"
-        )
+    def calcular_triaje(self, paciente: Paciente) -> str:
+        query = f"nivel_triaje({self._argumentos_triaje(paciente)}, Nivel)"
         resultados = self._consultar(query)
 
         if resultados:
             return str(resultados[0]["Nivel"])
         return "Triaje Indefinido"
+
+    def explicar_triaje(self, paciente: Paciente) -> dict:
+        """
+        Nivel final, nivel por constantes vitales, criterios cumplidos y ajuste
+        por edad, según triaje_explicado/10:
+        {"nivel": "Urgencia Roja", "nivel_base": "Urgencia Amarilla",
+         "motivos": ["Temperatura >= 38 °C (fiebre)"], "ajuste_edad": "Adulto mayor ..."}
+        """
+        query = (
+            f"triaje_explicado({self._argumentos_triaje(paciente)}, "
+            "Nivel, Base, Motivos, Ajuste)"
+        )
+        resultados = self._consultar(query)
+        if not resultados:
+            raise MotorInferenciaError("Prolog no pudo explicar el triaje del paciente.")
+        sol = resultados[0]
+        ajuste = str(sol["Ajuste"])
+        return {
+            "nivel": str(sol["Nivel"]),
+            "nivel_base": str(sol["Base"]),
+            "motivos": [str(m) for m in sol["Motivos"]],
+            "ajuste_edad": None if ajuste == "ninguno" else ajuste,
+        }
 
     @staticmethod
     def _lista_sintomas(paciente: Paciente) -> str:
@@ -59,11 +85,15 @@ class MotorDiagnostico:
     def diagnostico_presuntivo(self, paciente: Paciente) -> list[dict]:
         """
         Devuelve los diagnósticos ordenados de más a menos probable:
-        [{"enfermedad": "gripe", "porcentaje": 72, "especialidad": "medicina_general"}, ...]
+        [{"enfermedad": "gripe", "porcentaje": 63, "prevalencia": 3,
+          "especialidad": "medicina_general"}, ...]
         El porcentaje lo calcula Prolog con los pesos de sintoma_peso/3 y solo
         se devuelven los que superan el umbral mínimo de la base de conocimiento.
         """
-        query = f"diagnostico_probable({self._lista_sintomas(paciente)}, Enfermedad, Porcentaje)"
+        query = (
+            f"diagnostico_ranking({self._lista_sintomas(paciente)}, "
+            "Enfermedad, Porcentaje, Prevalencia)"
+        )
 
         # Explotamos el Indeterminismo de Prolog para encontrar todas las enfermedades coincidentes
         diagnosticos = []
@@ -72,16 +102,32 @@ class MotorDiagnostico:
             diagnosticos.append({
                 "enfermedad": enfermedad,
                 "porcentaje": int(solucion["Porcentaje"]),
+                "prevalencia": int(solucion["Prevalencia"]),
                 "especialidad": self._especialidad_de(enfermedad),
             })
 
-        # Orden estable: mayor porcentaje primero y, a igualdad, nombre alfabético
-        diagnosticos.sort(key=lambda d: (-d["porcentaje"], d["enfermedad"]))
+        # Mayor porcentaje primero; a igual porcentaje, la más frecuente
+        # (prevalencia/2); si sigue el empate, orden alfabético
+        diagnosticos.sort(key=lambda d: (-d["porcentaje"], -d["prevalencia"], d["enfermedad"]))
         return diagnosticos
+
+    def sintomas_desconocidos(self, paciente: Paciente) -> list[str]:
+        """Síntomas del paciente que no aparecen en ninguna enfermedad (sintoma_desconocido/2)."""
+        query = f"sintoma_desconocido({self._lista_sintomas(paciente)}, S)"
+        return [str(sol["S"]) for sol in self._consultar(query)]
+
+    def umbral_diagnostico(self) -> int:
+        """Porcentaje mínimo para que un diagnóstico se muestre."""
+        res = self._consultar("umbral_diagnostico(U)")
+        return int(res[0]["U"]) if res else 0
+
+    def nombres_visibles(self) -> dict[str, str]:
+        """Diccionario átomo -> texto con tildes, según nombre_visible/2."""
+        return {str(sol["A"]): str(sol["T"]) for sol in self._consultar("nombre_visible(A, T)")}
 
     def _especialidad_de(self, enfermedad: str) -> str:
         """Especialista recomendado por Prolog para una enfermedad."""
-        res = self._consultar(f"especialista_recomendado({enfermedad}, Esp)")
+        res = self._consultar(f"especialista_recomendado('{enfermedad}', Esp)")
         return str(res[0]["Esp"]) if res else "medicina_general"
 
     def explicar_diagnostico(self, paciente: Paciente, enfermedad: str) -> dict:
@@ -90,7 +136,7 @@ class MotorDiagnostico:
         y con qué peso contribuye cada uno al porcentaje calculado por Prolog.
         """
         query = (
-            f"explicacion_diagnostico({self._lista_sintomas(paciente)}, {enfermedad}, "
+            f"explicacion_diagnostico({self._lista_sintomas(paciente)}, '{enfermedad}', "
             "Puntos, Total, Porcentaje, Presentes, PesosPresentes, Ausentes, PesosAusentes)"
         )
         resultados = self._consultar(query)

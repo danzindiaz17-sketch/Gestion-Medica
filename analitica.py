@@ -8,6 +8,10 @@ import numpy as np
 import pandas as pd
 from pacientes import Paciente
 
+COLUMNAS = ["ID", "Nombre", "Edad", "Sat. O2 (%)", "P. Sistólica", "Temp (°C)",
+            "FC (lpm)", "FR (rpm)", "Triaje", "Síntomas"]
+
+
 class AnalizadorSalud:
     @staticmethod
     def calcular_promedio_edad(pacientes: list[Paciente]) -> float:
@@ -44,7 +48,7 @@ class AnalizadorSalud:
     def generar_dataframe_pacientes(pacientes: list[Paciente]) -> pd.DataFrame:
         """Generación de dataset estructurado usando Pandas."""
         if not pacientes:
-            return pd.DataFrame(columns=["ID", "Nombre", "Edad", "Sat. O2 (%)", "P. Sistólica", "Temp (°C)", "Síntomas"])
+            return pd.DataFrame(columns=COLUMNAS)
 
         data = []
         for p in pacientes:
@@ -55,6 +59,9 @@ class AnalizadorSalud:
                 "Sat. O2 (%)": p.signos_vitales.get("saturacion", np.nan),
                 "P. Sistólica": p.signos_vitales.get("presion_sistolica", np.nan),
                 "Temp (°C)": p.signos_vitales.get("temperatura", np.nan),
+                "FC (lpm)": p.signos_vitales.get("frecuencia_cardiaca", np.nan),
+                "FR (rpm)": p.signos_vitales.get("frecuencia_respiratoria", np.nan),
+                "Triaje": p.triaje.value if p.triaje else "Sin triaje",
                 "Síntomas": ", ".join(p.sintomas) if p.sintomas else "Ninguno"
             })
         return pd.DataFrame(data)
