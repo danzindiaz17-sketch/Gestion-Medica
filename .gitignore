@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .vscode/
 reglas/reglas_generadas.pl
+datos/*
+!datos/.gitkeep

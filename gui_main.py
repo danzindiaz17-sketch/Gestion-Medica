@@ -3,13 +3,18 @@ Interfaz Gráfica Avanzada para Sistema de Clasificación y Diagnostico Digital 
 Incluye Pestaña de Clasificación e Inferencia + Pestaña de Analítica y Estadísticas.
 """
 
+import os
+import re
 import tkinter as tk
-from tkinter import ttk, messagebox
+from datetime import datetime
+from tkinter import filedialog, messagebox, ttk
 
 from analitica import AnalizadorSalud
+from datos_ejemplo import crear_pacientes_ejemplo
 from gui_reglas import PestanaReglas
 from pacientes import Paciente
 from puente_prolog import MotorDiagnostico
+from repositorio import RepositorioJSON, RepositorioPacientes
 from triaje import ExplicacionTriaje, NivelTriaje, ProtocoloTriaje, TriajeProlog
 from excepciones import DatoPacienteInvalidoError, MotorInferenciaError, NombreInvalidoError
 
@@ -41,11 +46,16 @@ def formatear_nombre(texto: str, nombres: dict[str, str] | None = None) -> str:
 
 
 class MediLogicGUI:
-    def __init__(self, root, protocolo_triaje: ProtocoloTriaje | None = None):
+    def __init__(self, root, protocolo_triaje: ProtocoloTriaje | None = None,
+                 repositorio: RepositorioPacientes | None = None):
         self.root = root
         self.root.title("Sistema de Diagnóstico y Analítica")
 
-        # Historial en memoria de pacientes registrados en la sesión
+        # Inyección de dependencias: dónde se guardan los pacientes (patrón
+        # Repository; por defecto, datos/pacientes.json)
+        self.repositorio = repositorio or RepositorioJSON()
+
+        # Historial de pacientes (se carga del repositorio al iniciar)
         self.lista_pacientes: list[Paciente] = []
         self.contador_pacientes = 1
         # Paciente evaluado en el último análisis (destino de la derivación)
@@ -73,6 +83,57 @@ class MediLogicGUI:
         self.ajustar_tamano_ventana()
         self.inicializado = True
         self.cargar_reglas_usuario_al_iniciar()
+        self.cargar_pacientes_guardados()
+
+    # ==========================================
+    # PERSISTENCIA
+    # ==========================================
+    def cargar_pacientes_guardados(self):
+        """
+        Carga el historial del repositorio tal como se guardó (no se vuelve a
+        consultar Prolog), refresca Analítica y Especialidades y continúa la
+        numeración desde el ID más alto (P-007 -> el siguiente es P-008).
+        """
+        try:
+            self.lista_pacientes = self.repositorio.cargar()
+        except OSError as e:
+            self.lista_pacientes = []
+            messagebox.showerror("Pacientes guardados",
+                                 f"No se pudo leer el historial de pacientes.\nDetalle: {e}")
+        self.contador_pacientes = self.siguiente_numero_paciente(self.repositorio.ultimo_id)
+        self.actualizar_pestana_analitica()
+        self.actualizar_pestana_especialidades()
+        self.mostrar_estado_guardado()
+        if self.repositorio.advertencias:
+            messagebox.showwarning("Pacientes guardados", "\n\n".join(self.repositorio.advertencias))
+
+    def siguiente_numero_paciente(self, ultimo_id: int = 0) -> int:
+        """
+        Número del próximo ID: sigue al mayor entre el último ID asignado que
+        consta en el repositorio y el ID más alto del historial (P-007 -> 8).
+        Así un ID eliminado nunca se reutiliza.
+        """
+        numeros = [int(m.group(1)) for p in self.lista_pacientes
+                   if (m := re.fullmatch(r"P-(\d+)", p.id_persona))]
+        return max(ultimo_id, *numeros, 0) + 1
+
+    def guardar_pacientes(self) -> bool:
+        """Guarda todo el historial (se llama tras registrar, derivar o eliminar)."""
+        try:
+            # contador_pacientes es el PRÓXIMO número: el último asignado es el anterior
+            self.repositorio.guardar(self.lista_pacientes, ultimo_id=self.contador_pacientes - 1)
+        except OSError as e:
+            self.lbl_guardado.config(text="⚠ No se pudieron guardar los pacientes", foreground="#c62828")
+            messagebox.showerror("Error al guardar",
+                                 f"No se pudo guardar el historial de pacientes.\nDetalle: {e}")
+            return False
+        self.mostrar_estado_guardado()
+        return True
+
+    def mostrar_estado_guardado(self):
+        n = len(self.lista_pacientes)
+        texto = f"💾 {n} paciente guardado" if n == 1 else f"💾 {n} pacientes guardados"
+        self.lbl_guardado.config(text=texto, foreground="#2e7d32")
 
     def cargar_reglas_usuario_al_iniciar(self):
         """
@@ -125,6 +186,12 @@ class MediLogicGUI:
         # Título Superior
         lbl_titulo = tk.Label(self.root, text="🏥Sistema de Gestión Médica", font=("Arial", 14, "bold"), bg="#0052cc", fg="white", pady=6)
         lbl_titulo.pack(fill="x")
+
+        # Barra de estado (se empaqueta antes del Notebook para que nunca quede tapada)
+        barra_estado = ttk.Frame(self.root, relief="sunken")
+        barra_estado.pack(side="bottom", fill="x")
+        self.lbl_guardado = ttk.Label(barra_estado, text="", font=("Arial", 9))
+        self.lbl_guardado.pack(side="left", padx=8, pady=1)
 
         # Contenedor de Pestañas (Notebook)
         self.notebook = ttk.Notebook(self.root)
@@ -316,26 +383,14 @@ class MediLogicGUI:
             for s in sintomas_raw:
                 p.agregar_sintoma(s)
 
-            # Triaje con el protocolo inyectado (Strategy), con sus motivos
-            explicacion_triaje = self.protocolo_triaje.explicar(p)
-            triaje = explicacion_triaje.nivel
-
-            # Diagnóstico con Prolog y justificación de cada uno ("¿Por qué?")
-            diagnosticos = self.motor.diagnostico_presuntivo(p)
-            explicaciones = [
-                self.motor.explicar_diagnostico(p, d["enfermedad"])
-                for d in diagnosticos
-            ]
-            desconocidos = self.motor.sintomas_desconocidos(p)
-
-            # Guardar el NivelTriaje calculado en el paciente
-            p.triaje = triaje
-
-            # Derivación automática: la decide Prolog según el nivel de triaje
-            especialidad_auto = self.motor.especialidad_por_triaje(triaje.value)
+            # Triaje y diagnóstico con Prolog (el resultado queda en el paciente)
+            datos = self.evaluar_paciente(p)
+            diagnosticos = datos["diagnosticos"]
+            especialidad_auto = datos["especialidad_auto"]
 
             # Mostrar el resumen en texto
-            self.mostrar_resultado_texto(p, explicacion_triaje, diagnosticos, desconocidos, especialidad_auto)
+            self.mostrar_resultado_texto(p, datos["triaje"], diagnosticos, datos["desconocidos"],
+                                         especialidad_auto)
 
             # Almacenar paciente en la lista global para la analítica
             self.lista_pacientes.append(p)
@@ -343,14 +398,7 @@ class MediLogicGUI:
 
             # Preparar la derivación y la explicación del paciente recién evaluado
             self.paciente_actual = p
-            self.explicacion_actual = {
-                "paciente": p,
-                "triaje": explicacion_triaje,
-                "diagnosticos": diagnosticos,
-                "explicaciones": explicaciones,
-                "desconocidos": desconocidos,
-                "especialidad_auto": especialidad_auto,
-            }
+            self.explicacion_actual = datos
             self.establecer_estado_boton(self.btn_por_que, True)
             if especialidad_auto:
                 # El nivel de triaje ya impone la especialidad: se deriva solo
@@ -360,6 +408,9 @@ class MediLogicGUI:
             else:
                 self.habilitar_derivacion(True)
                 self.preseleccionar_especialidades(diagnosticos)
+
+            # Guardar el historial (incluye la derivación automática, si la hubo)
+            self.guardar_pacientes()
 
             # Actualizar automáticamente las pestañas dependientes
             self.actualizar_pestana_analitica()
@@ -377,6 +428,45 @@ class MediLogicGUI:
         except Exception as e:
             self.reiniciar_evaluacion()
             messagebox.showerror("Error", f"Ocurrió un error inesperado:\n{e}")
+
+    def evaluar_paciente(self, p: Paciente) -> dict:
+        """
+        Triaje (protocolo inyectado, Strategy) y diagnóstico con Prolog.
+        Deja en el paciente el nivel, su explicación y los diagnósticos tal como
+        se muestran (con nombre visible), que es lo que se guarda en el historial.
+        Devuelve los datos que usa la ventana "¿Por qué?".
+        """
+        # Triaje con el protocolo inyectado (Strategy), con sus motivos
+        explicacion_triaje = self.protocolo_triaje.explicar(p)
+
+        # Diagnóstico con Prolog y justificación de cada uno ("¿Por qué?")
+        diagnosticos = self.motor.diagnostico_presuntivo(p)
+        explicaciones = [
+            self.motor.explicar_diagnostico(p, d["enfermedad"])
+            for d in diagnosticos
+        ]
+        desconocidos = self.motor.sintomas_desconocidos(p)
+
+        # Guardar el resultado en el paciente (historial)
+        p.triaje = explicacion_triaje.nivel
+        p.explicacion_triaje = explicacion_triaje
+        p.diagnosticos = [
+            {**d, "nombre": formatear_nombre(d["enfermedad"]),
+             "nombre_especialidad": formatear_nombre(d["especialidad"])}
+            for d in diagnosticos
+        ]
+
+        # Derivación automática: la decide Prolog según el nivel de triaje
+        especialidad_auto = self.motor.especialidad_por_triaje(p.triaje.value)
+
+        return {
+            "paciente": p,
+            "triaje": explicacion_triaje,
+            "diagnosticos": diagnosticos,
+            "explicaciones": explicaciones,
+            "desconocidos": desconocidos,
+            "especialidad_auto": especialidad_auto,
+        }
 
     def reiniciar_evaluacion(self):
         """
@@ -600,8 +690,10 @@ class MediLogicGUI:
             )
             return
 
-        # Guardar la derivación en el objeto Paciente
+        # Guardar la derivación en el objeto Paciente y en el historial
         self.paciente_actual.derivar([especialidad])
+        self.guardar_pacientes()
+        self.actualizar_pestana_analitica()
         self.actualizar_pestana_especialidades()
 
         messagebox.showinfo(
@@ -630,6 +722,21 @@ class MediLogicGUI:
         self.lbl_fiebre = ttk.Label(frame_metricas, text="Pacientes con Fiebre >=38°C (filter): 0", font=("Arial", 10, "bold"))
         self.lbl_fiebre.grid(row=1, column=1, padx=15, pady=8, sticky="w")
 
+        # Botones del historial de pacientes
+        frame_acciones = ttk.Frame(self.tab_analitica)
+        frame_acciones.pack(fill="x", padx=10, pady=(2, 0))
+        acciones = [
+            ("📤 Exportar", "#2e7d32", self.exportar),
+            ("🗑 Eliminar paciente", "#c62828", self.eliminar_paciente),
+            ("🧪 Cargar datos de ejemplo", "#6a1b9a", self.cargar_datos_ejemplo),
+        ]
+        for texto, color, comando in acciones:
+            tk.Button(frame_acciones, text=texto, bg=color, fg="white", activebackground=color,
+                      activeforeground="white", font=("Arial", 10, "bold"), cursor="hand2",
+                      command=comando).pack(side="left", padx=(0, 6))
+        ttk.Label(frame_acciones, text="Doble clic en una fila: ver su historial",
+                  foreground="#555555").pack(side="right")
+
         # Frame Tabla DataFrame (Pandas)
         frame_tabla = ttk.LabelFrame(self.tab_analitica, text="Dataset de Pacientes (Pandas DataFrame)")
         frame_tabla.pack(fill="both", expand=True, padx=10, pady=5)
@@ -638,6 +745,7 @@ class MediLogicGUI:
         # (columna visible -> (columna del DataFrame, ancho))
         self.columnas_tabla = {
             "ID": ("ID", 55),
+            "Fecha": ("Fecha", 110),
             "Nombre": ("Nombre", 110),
             "Edad": ("Edad", 45),
             "Sat. O2": ("Sat. O2 (%)", 60),
@@ -666,6 +774,7 @@ class MediLogicGUI:
         scrollbar_x.pack(side="bottom", fill="x")
         self.tabla_df.pack(side="left", fill="both", expand=True, padx=5, pady=5)
         scrollbar_y.pack(side="right", fill="y")
+        self.tabla_df.bind("<Double-1>", self.mostrar_historial_seleccionado)
 
     def actualizar_pestana_analitica(self):
         # 1. Calcular Métricas mediante AnalizadorSalud (NumPy y Funcional)
@@ -694,9 +803,149 @@ class MediLogicGUI:
             valores["Síntomas"] = self.sintomas_para_mostrar(fila["Síntomas"])
             self.tabla_df.insert(
                 "", tk.END,
+                iid=fila["ID"],  # el ID identifica la fila (para eliminar y ver el historial)
                 values=tuple(valores.values()),
                 tags=(fila["Triaje"],),
             )
+
+    def paciente_seleccionado(self) -> Paciente | None:
+        seleccion = self.tabla_df.selection()
+        if not seleccion:
+            return None
+        return next((p for p in self.lista_pacientes if p.id_persona == seleccion[0]), None)
+
+    def exportar(self):
+        """
+        Exporta el historial con nombres legibles. El formato sale de la
+        extensión elegida en el diálogo: .csv -> CSV con ";" (Excel en
+        español); cualquier otra -> Excel (.xlsx), que es el predeterminado.
+        """
+        if not self.lista_pacientes:
+            messagebox.showwarning("Exportar", "No hay pacientes para exportar.")
+            return
+        ruta = filedialog.asksaveasfilename(
+            title="Exportar pacientes",
+            defaultextension=".xlsx",
+            filetypes=[("Excel (*.xlsx)", "*.xlsx"), ("CSV (*.csv)", "*.csv")],
+            initialfile=f"pacientes_{datetime.now():%Y-%m-%d}",
+        )
+        if not ruta:
+            return  # el usuario canceló
+        es_csv = os.path.splitext(ruta)[1].lower() == ".csv"
+        if not es_csv and os.path.splitext(ruta)[1].lower() != ".xlsx":
+            ruta += ".xlsx"
+        exportador = AnalizadorSalud.exportar_csv if es_csv else AnalizadorSalud.exportar_excel
+        try:
+            filas = exportador(self.lista_pacientes, ruta, formatear_nombre)
+        except ImportError:
+            messagebox.showerror("Exportar", "Para exportar a Excel falta el paquete openpyxl.\n"
+                                             "Instálalo con: pip install -r requirements.txt")
+            return
+        except PermissionError:
+            messagebox.showerror("Exportar", f"No se pudo escribir el archivo:\n{ruta}\n\n"
+                                             "¿Está abierto en Excel? Ciérralo e inténtalo de nuevo.")
+            return
+        except OSError as e:
+            messagebox.showerror("Exportar", f"No se pudo escribir el archivo.\nDetalle: {e}")
+            return
+        messagebox.showinfo("Exportar", f"Se exportaron {filas} pacientes a:\n{ruta}")
+
+    def eliminar_paciente(self):
+        """Elimina del historial el paciente seleccionado en la tabla (con confirmación)."""
+        p = self.paciente_seleccionado()
+        if p is None:
+            messagebox.showwarning("Eliminar paciente", "Selecciona un paciente en la tabla.")
+            return
+        if not messagebox.askyesno(
+                "Eliminar paciente",
+                f"¿Eliminar a {p.obtener_identificacion()} del historial?\n"
+                "Esta acción no se puede deshacer."):
+            return
+        self.lista_pacientes.remove(p)
+        if self.paciente_actual is p:
+            # No se puede seguir derivando a un paciente eliminado
+            self.reiniciar_evaluacion()
+        self.guardar_pacientes()
+        self.actualizar_pestana_analitica()
+        self.actualizar_pestana_especialidades()
+
+    def cargar_datos_ejemplo(self):
+        """
+        Agrega pacientes de ejemplo EVALUADOS con el motor real (Prolog).
+        Quedan marcados como de ejemplo: si ya hay alguno, no se vuelven a agregar.
+        """
+        ya_cargados = sum(p.es_ejemplo for p in self.lista_pacientes)
+        if ya_cargados:
+            messagebox.showinfo(
+                "Datos de ejemplo",
+                f"Los datos de ejemplo ya están cargados ({ya_cargados} pacientes).\n"
+                "Elimínalos si quieres volver a generarlos.")
+            return
+        if not messagebox.askyesno(
+                "Datos de ejemplo",
+                "Se agregarán 20 pacientes de ejemplo, evaluados con el motor Prolog actual, "
+                "y se guardarán en el historial. ¿Continuar?"):
+            return
+        try:
+            nuevos = crear_pacientes_ejemplo(self.evaluar_paciente, self.contador_pacientes)
+        except (MotorInferenciaError, DatoPacienteInvalidoError) as e:
+            messagebox.showerror("Datos de ejemplo", f"No se pudieron generar los pacientes.\nDetalle: {e}")
+            return
+        self.lista_pacientes.extend(nuevos)
+        self.contador_pacientes += len(nuevos)
+        self.guardar_pacientes()
+        self.actualizar_pestana_analitica()
+        self.actualizar_pestana_especialidades()
+        messagebox.showinfo("Datos de ejemplo", f"Se agregaron {len(nuevos)} pacientes de ejemplo.")
+
+    def texto_historial(self, p: Paciente) -> str:
+        """Registro guardado de un paciente, tal como se determinó al evaluarlo."""
+        t = f"{p.obtener_identificacion()} — {p.edad} años"
+        t += " (ejemplo)\n" if p.es_ejemplo else "\n"
+        t += f"Registrado: {p.fecha_registro:%d/%m/%Y %H:%M}\n" + "=" * 56 + "\n"
+        sv = p.signos
+        if sv:
+            t += (f"Signos: Sat {sv.saturacion:g} % · PA {sv.presion_sistolica:g} mmHg · "
+                  f"T {sv.temperatura:g} °C · FC {sv.frecuencia_cardiaca:g} lpm · "
+                  f"FR {sv.frecuencia_respiratoria:g} rpm\n")
+        sintomas = ", ".join(formatear_nombre(s) for s in p.sintomas) or "ninguno"
+        t += f"Síntomas: {sintomas}\n\n"
+
+        t += f"TRIAJE: {p.triaje.value if p.triaje else 'sin triaje'}\n"
+        exp = p.explicacion_triaje
+        if exp:
+            for m in exp.motivos or ["constantes vitales dentro de rangos normales"]:
+                t += f"  • {m}\n"
+            if exp.ajuste_edad:
+                t += f"  • {exp.ajuste_edad}\n"
+        t += "\nDIAGNÓSTICOS (tal como se mostraron):\n"
+        if not p.diagnosticos:
+            t += "  Sin diagnósticos sobre el umbral\n"
+        for d in p.diagnosticos:
+            nombre = d.get("nombre") or formatear_nombre(d["enfermedad"])
+            especialidad = d.get("nombre_especialidad") or formatear_nombre(d.get("especialidad", ""))
+            t += f"  • {nombre} — {d['porcentaje']} % (derivar a: {especialidad})\n"
+        derivacion = ", ".join(formatear_nombre(e) for e in p.derivaciones) or "sin derivar"
+        t += f"\nDERIVACIÓN: {derivacion}\n"
+        return t
+
+    def mostrar_historial_seleccionado(self, _evento=None):
+        p = self.paciente_seleccionado()
+        if p is None:
+            return
+        ventana = tk.Toplevel(self.root)
+        ventana.title(f"Historial — {p.id_persona}")
+        ventana.geometry("640x380")
+        ventana.transient(self.root)
+        texto = tk.Text(ventana, font=("Consolas", 10), wrap="word")
+        texto.pack(fill="both", expand=True, padx=8, pady=8)
+        texto.insert("1.0", self.texto_historial(p))
+        if p.triaje:
+            texto.tag_configure("nivel", background=p.triaje.color_fondo, font=("Consolas", 10, "bold"))
+            inicio = texto.search("TRIAJE:", "1.0")
+            texto.tag_add("nivel", inicio, f"{inicio} lineend")
+        texto.config(state="disabled")
+        ttk.Button(ventana, text="Cerrar", command=ventana.destroy).pack(pady=(0, 8))
 
     @staticmethod
     def sintomas_para_mostrar(celda: str) -> str:
@@ -728,19 +977,34 @@ class MediLogicGUI:
         self.arbol_especialidades.pack(side="left", fill="both", expand=True, padx=5, pady=5)
         scrollbar_y.pack(side="right", fill="y")
 
+    @staticmethod
+    def nombre_especialidad(esp: str, nombres_guardados: dict[str, str]) -> str:
+        """Nombre visible actual; si la base ya no lo declara, el guardado en el historial."""
+        if esp in _NOMBRES_VISIBLES:
+            return _NOMBRES_VISIBLES[esp]
+        return nombres_guardados.get(esp) or formatear_nombre(esp)
+
     def actualizar_pestana_especialidades(self):
         """Reconstruye el árbol con TODAS las especialidades de Prolog y sus derivados."""
         for item in self.arbol_especialidades.get_children():
             self.arbol_especialidades.delete(item)
 
-        for esp in self.especialidades:
+        # Además del catálogo de Prolog, las especialidades a las que se derivó
+        # algún paciente del historial y que ya no están en la base (p. ej. una
+        # especialidad del lenguaje de reglas que luego se borró)
+        en_historial = {e for p in self.lista_pacientes for e in p.derivaciones}
+        # Nombre con que se mostraron en su momento (por si ya no está en nombre_visible/2)
+        nombres_guardados = {d["especialidad"]: d["nombre_especialidad"]
+                             for p in self.lista_pacientes for d in p.diagnosticos
+                             if d.get("especialidad") and d.get("nombre_especialidad")}
+        for esp in self.especialidades + sorted(en_historial - set(self.especialidades)):
             # Programación funcional: filter sobre el historial de pacientes
             derivados = list(filter(lambda p: esp in p.derivaciones, self.lista_pacientes))
             etiqueta = "paciente" if len(derivados) == 1 else "pacientes"
 
             nodo_padre = self.arbol_especialidades.insert(
                 "", tk.END,
-                text=f"{formatear_nombre(esp)} ({len(derivados)} {etiqueta})",
+                text=f"{self.nombre_especialidad(esp, nombres_guardados)} ({len(derivados)} {etiqueta})",
                 open=True
             )
             for p in derivados:

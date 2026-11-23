@@ -1,3 +1,4 @@
 pyswip
 numpy
 pandas
+openpyxl

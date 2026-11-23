@@ -49,6 +49,7 @@ class PestanaReglas:
         self.ruta_generado = ruta_generado
         self.ultimo_resultado: ResultadoCompilacion | None = None
         self._resaltado_pendiente = None
+        self._dibujo_pendiente = None
         self._errores_por_item: dict[str, ErrorCompilacion] = {}
 
         self._construir_barra()
@@ -106,6 +107,9 @@ class PestanaReglas:
         # cambios"; el resaltado se programa en cada tecla soltada
         self.editor.bind("<KeyRelease>", self._programar_resaltado)
         self.editor.bind("<Configure>", lambda e: self._dibujar_numeros())
+        # Al cerrar la ventana se cancelan los redibujos pendientes (si no, Tk
+        # intentaría ejecutarlos sobre un widget ya destruido)
+        self.editor.bind("<Destroy>", self._cancelar_pendientes)
         paneles.add(marco_editor, weight=3)
 
         # --- Abajo: errores (izquierda) y Prolog generado (derecha) ---
@@ -146,11 +150,21 @@ class PestanaReglas:
     # ==========================================
     # EDITOR: números de línea y resaltado
     # ==========================================
+    def _cancelar_pendientes(self, _evento=None):
+        for pendiente in (self._resaltado_pendiente, self._dibujo_pendiente):
+            if pendiente:
+                try:
+                    self.editor.after_cancel(pendiente)
+                except tk.TclError:
+                    pass
+        self._resaltado_pendiente = self._dibujo_pendiente = None
+
     def _desplazar(self, *args):
         self.editor.yview(*args)
         self._dibujar_numeros()
 
     def _dibujar_numeros(self):
+        self._dibujo_pendiente = None
         self.numeros.delete("all")
         indice = self.editor.index("@0,0")
         while True:
@@ -197,7 +211,9 @@ class PestanaReglas:
         self.editor.tag_remove("linea_marcada", "1.0", "end")
         self.resaltar()
         self._actualizar_etiqueta_archivo()
-        self.editor.after_idle(self._dibujar_numeros)
+        if self._dibujo_pendiente:
+            self.editor.after_cancel(self._dibujo_pendiente)
+        self._dibujo_pendiente = self.editor.after_idle(self._dibujar_numeros)
 
     def _actualizar_etiqueta_archivo(self):
         nombre = os.path.relpath(self.ruta_reglas, BASE_DIR)

@@ -8,12 +8,14 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
 
-from excepciones import EdadInvalidaError, NombreInvalidoError, SignoVitalInvalidoError
+from excepciones import (DatoPacienteInvalidoError, EdadInvalidaError, NombreInvalidoError,
+                         SignoVitalInvalidoError)
 
 if TYPE_CHECKING:  # solo para anotaciones; evita importaciones circulares
-    from triaje import NivelTriaje
+    from triaje import ExplicacionTriaje, NivelTriaje
 
 # Rangos válidos (mínimo, máximo), ambos inclusive
 RANGO_EDAD = (0, 120)
@@ -135,7 +137,10 @@ class Persona:
 
 
 class Paciente(Persona):
-    def __init__(self, id_persona: str, nombre: str, edad: int, seguro: str):
+    def __init__(self, id_persona: str, nombre: str, edad: int, seguro: str,
+                 fecha_registro: datetime | None = None):
+        if not isinstance(id_persona, str) or not id_persona.strip():
+            raise DatoPacienteInvalidoError("El ID del paciente no puede estar vacío.")
         super().__init__(id_persona, nombre, edad)
         self.seguro = seguro
         self._sintomas: list[str] = []
@@ -144,6 +149,14 @@ class Paciente(Persona):
         # Nivel de triaje calculado y especialidades de derivación
         self.triaje: NivelTriaje | None = None
         self.derivaciones: list[str] = []
+        # Historial: por qué se asignó el triaje y qué diagnósticos se mostraron
+        # (se guardan tal cual; al cargar el paciente NO se vuelve a consultar Prolog)
+        self.explicacion_triaje: ExplicacionTriaje | None = None
+        self.diagnosticos: list[dict] = []
+        # Momento del registro (sin microsegundos: se guarda en ISO 8601)
+        self.fecha_registro: datetime = (fecha_registro or datetime.now()).replace(microsecond=0)
+        # Paciente generado con "Cargar datos de ejemplo"
+        self.es_ejemplo = False
 
     def registrar_signos(
         self,
@@ -190,6 +203,104 @@ class Paciente(Persona):
     def derivar(self, especialidades: list[str]):
         """Guarda la lista de especialidades a las que se deriva al paciente."""
         self.derivaciones = list(especialidades)
+
+    @property
+    def diagnostico_principal(self) -> dict | None:
+        """El diagnóstico más probable que se mostró al evaluarlo (o None)."""
+        return self.diagnosticos[0] if self.diagnosticos else None
+
+    # ==========================================
+    # SERIALIZACIÓN (persistencia en JSON)
+    # ==========================================
+    def a_dict(self) -> dict[str, Any]:
+        """Representación con tipos de JSON (str, int, float, list, dict, None)."""
+        exp = self.explicacion_triaje
+        return {
+            "id": self.id_persona,
+            "nombre": self.nombre,
+            "edad": self.edad,
+            "seguro": self.seguro,
+            "fecha_registro": self.fecha_registro.isoformat(),
+            "signos": self.signos.como_dict() if self.signos else None,
+            "sintomas": list(self.sintomas),
+            "triaje": None if self.triaje is None else {
+                "nivel": self.triaje.value,
+                "nivel_base": exp.nivel_base.value if exp else self.triaje.value,
+                "motivos": list(exp.motivos) if exp else [],
+                "ajuste_edad": exp.ajuste_edad if exp else None,
+            },
+            "diagnosticos": [dict(d) for d in self.diagnosticos],
+            "derivaciones": list(self.derivaciones),
+            "ejemplo": self.es_ejemplo,
+        }
+
+    @classmethod
+    def desde_dict(cls, d: dict[str, Any]) -> Paciente:
+        """
+        Reconstruye un paciente guardado con a_dict(). Pasa por las mismas
+        validaciones que un registro nuevo (setters de nombre y edad,
+        SignosVitales, agregar_sintoma), así un JSON editado a mano con datos
+        imposibles se rechaza con DatoPacienteInvalidoError.
+        """
+        # Importación diferida: triaje.py importa este módulo
+        from triaje import ExplicacionTriaje, NivelTriaje
+
+        if not isinstance(d, dict):
+            raise DatoPacienteInvalidoError("El registro del paciente no es un objeto JSON.")
+        try:
+            fecha = datetime.fromisoformat(d["fecha_registro"])
+        except (KeyError, TypeError, ValueError):
+            raise DatoPacienteInvalidoError(
+                f"Fecha de registro inválida: {d.get('fecha_registro')!r}") from None
+
+        p = cls(d.get("id"), d.get("nombre"), d.get("edad"), d.get("seguro", "General"), fecha)
+
+        signos = d.get("signos")
+        if signos is not None:
+            try:
+                p.registrar_signos(
+                    saturacion_oxigeno=float(signos["saturacion"]),
+                    presion_sistolica=float(signos["presion_sistolica"]),
+                    temperatura=float(signos["temperatura"]),
+                    frecuencia_cardiaca=float(signos["frecuencia_cardiaca"]),
+                    frecuencia_respiratoria=float(signos["frecuencia_respiratoria"]),
+                )
+            except (KeyError, TypeError, ValueError) as e:
+                if isinstance(e, DatoPacienteInvalidoError):
+                    raise
+                raise DatoPacienteInvalidoError(f"Signos vitales incompletos o no numéricos: {e}") from None
+
+        for sintoma in d.get("sintomas", []):
+            if not isinstance(sintoma, str):
+                raise DatoPacienteInvalidoError(f"Síntoma inválido: {sintoma!r}")
+            p.agregar_sintoma(sintoma)
+
+        triaje = d.get("triaje")
+        if triaje is not None:
+            try:
+                p.triaje = NivelTriaje.desde_texto(triaje["nivel"])
+                p.explicacion_triaje = ExplicacionTriaje(
+                    nivel=p.triaje,
+                    nivel_base=NivelTriaje.desde_texto(triaje.get("nivel_base", triaje["nivel"])),
+                    motivos=tuple(str(m) for m in triaje.get("motivos", [])),
+                    ajuste_edad=triaje.get("ajuste_edad"),
+                )
+            except (KeyError, TypeError, ValueError) as e:
+                raise DatoPacienteInvalidoError(f"Triaje inválido: {e}") from None
+
+        diagnosticos = d.get("diagnosticos", [])
+        if not isinstance(diagnosticos, list) or not all(
+                isinstance(x, dict) and isinstance(x.get("enfermedad"), str)
+                and isinstance(x.get("porcentaje"), int) for x in diagnosticos):
+            raise DatoPacienteInvalidoError("Diagnósticos con formato inválido.")
+        p.diagnosticos = [dict(x) for x in diagnosticos]
+
+        derivaciones = d.get("derivaciones", [])
+        if not isinstance(derivaciones, list) or not all(isinstance(e, str) for e in derivaciones):
+            raise DatoPacienteInvalidoError("Derivaciones con formato inválido.")
+        p.derivar(derivaciones)
+        p.es_ejemplo = bool(d.get("ejemplo", False))
+        return p
 
     def obtener_resumen(self) -> tuple:
         """Retorna una tupla inmutable con el expediente resumido."""

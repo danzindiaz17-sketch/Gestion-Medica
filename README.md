@@ -38,6 +38,9 @@ DatoPacienteInvalidoError(ValueError)   (excepciones.py)
  ├─ EdadInvalidaError
  └─ SignoVitalInvalidoError
 MotorInferenciaError(Exception)
+
+RepositorioPacientes (ABC)   (repositorio.py)
+ └─ RepositorioJSON          → datos/pacientes.json
 ```
 
 - **Herencia**: `Paciente` extiende `Persona`; jerarquía de excepciones propias.
@@ -45,7 +48,41 @@ MotorInferenciaError(Exception)
 - **Value Object**: `SignosVitales` es inmutable (`frozen=True`) y se valida al crearse.
 - **Enum**: `NivelTriaje` reemplaza los textos sueltos ("Urgencia Roja", ...) y aporta su color.
 - **Strategy**: `ProtocoloTriaje` permite cambiar el protocolo de triaje sin tocar la GUI y comparar el paradigma lógico (Prolog) con el imperativo (Python).
-- **Inyección de dependencias**: `MediLogicGUI(root, protocolo_triaje=...)` recibe el protocolo por constructor; por defecto usa `TriajeProlog`.
+- **Inyección de dependencias**: `MediLogicGUI(root, protocolo_triaje=..., repositorio=...)` recibe el protocolo y el repositorio por constructor; por defecto usa `TriajeProlog` y `RepositorioJSON`.
+- **Repository**: `RepositorioPacientes` aísla la GUI del formato de almacenamiento (`cargar()` / `guardar()`).
+
+## Persistencia
+
+El historial de pacientes se guarda en **`datos/pacientes.json`**. La carpeta está en el `.gitignore`, porque son datos de pacientes y no se suben; solo se versiona `datos/.gitkeep`.
+
+- **Cuándo se guarda**: automáticamente al registrar un paciente, al derivarlo y al eliminarlo. La barra inferior muestra «💾 N pacientes guardados». Al iniciar se carga el historial, y la numeración continúa desde el mayor entre `ultimo_id` y el ID más alto (si existe P-007, el siguiente es P-008). `ultimo_id` se conserva aunque se elimine ese paciente, así un ID eliminado nunca se reutiliza. Los JSON anteriores, que no lo tienen, se cargan igual: el contador se calcula con el ID más alto.
+- **Qué se guarda**: es un historial, así que al cargar **no** se vuelve a consultar Prolog. Se conserva lo que se determinó en su momento:
+  - datos personales, los 5 signos vitales y los síntomas;
+  - triaje con sus motivos y el ajuste por edad;
+  - diagnósticos con su porcentaje, especialista y nombre visible;
+  - derivación y fecha de registro (ISO 8601).
+
+  Doble clic en una fila de Analítica muestra el registro guardado.
+- **Formato**: JSON en UTF-8, legible (`indent=2`, tildes sin escapar), con número de versión:
+
+  ```json
+  {"version": 1, "guardado": "2026-11-22T20:36:41", "ultimo_id": 1, "pacientes": [
+    {"id": "P-001", "nombre": "Ana Pérez", "edad": 34, "fecha_registro": "2026-11-22T20:36:41",
+     "signos": {...}, "sintomas": ["tos"], "triaje": {"nivel": "Urgencia Amarilla", "motivos": [...]},
+     "diagnosticos": [{"enfermedad": "gripe", "porcentaje": 63, "especialidad": "medicina_general", ...}],
+     "derivaciones": ["medicina_general"], "ejemplo": false}
+  ]}
+  ```
+- **Seguridad de los datos**:
+  - Escritura atómica: primero se escribe un archivo temporal y luego `os.replace` lo pone en lugar del anterior. Un cierre a mitad de escritura no corrompe el JSON.
+  - Si el archivo está dañado, se renombra a `pacientes_dañado_<fecha>.json`, el programa arranca vacío y avisa.
+  - Cada paciente se reconstruye con `Paciente.desde_dict()`, que pasa por las mismas validaciones que un registro nuevo. Un paciente con datos imposibles (p. ej. saturación 24) se omite con aviso y los demás se cargan.
+- **Exportar**: en Analítica, «📤 Exportar» guarda el historial con nombres legibles. Incluye 13 columnas: ID, fecha, nombre, edad, los 5 signos, triaje, síntomas, diagnóstico principal con % y derivación. El diálogo ofrece dos tipos:
+  - **Excel (\*.xlsx)**, el predeterminado. Se genera con `pandas.to_excel` y `openpyxl`, con encabezados en negrita, la fila de encabezado congelada y el ancho de columnas ajustado. La edad y los signos quedan como números y la fecha como fecha, así se puede ordenar, filtrar y calcular.
+  - **CSV (\*.csv)**: separador `;` y codificación `utf-8-sig`, para que Excel con configuración en español lo abra en columnas y con tildes. Los decimales van con punto (`36.8`).
+- **Otras acciones en Analítica**:
+  - «🗑 Eliminar paciente» borra el seleccionado, con confirmación.
+  - «🧪 Cargar datos de ejemplo» agrega 20 pacientes variados, de 2 a 86 años, con los 3 niveles de triaje y fechas de los últimos 30 días. Se evalúan con el motor Prolog real y quedan marcados como ejemplo: pulsarlo de nuevo no los duplica.
 
 ## Criterios de triaje
 
