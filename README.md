@@ -71,3 +71,26 @@ Cada criterio lleva su motivo (`criterio_rojo/6`, `criterio_amarillo/6`, `ajuste
 - Orden: mayor porcentaje; a igual porcentaje, mayor `prevalencia/2`; luego por nombre. Se preselecciona la especialidad del primero.
 - `sintoma_desconocido/2` (negación `\+`) avisa de los síntomas que no están en la base.
 - `nombre_visible/2` da el texto con tildes de enfermedades, síntomas y especialidades.
+
+## Lenguaje de reglas
+
+Las enfermedades y especialidades nuevas se escriben en un mini-lenguaje propio, en `reglas/enfermedades.reglas`, sin tocar el `.pl`:
+
+```
+ESPECIALIDAD infectologia "Infectología"
+
+ENFERMEDAD dengue "Dengue"
+  SINTOMAS fiebre(3), dolor_muscular(4), sarpullido(4), dolor_cabeza(2)
+  ESPECIALISTA infectologia
+  PREVALENCIA comun          # rara | comun | muy_comun (opcional)
+FIN
+```
+
+- Los pesos son enteros de 1 a 5, en la misma escala que `sintoma_peso/3` (`escala_peso/2` en el `.pl`).
+- El compilador está en `lenguaje/`, escrito en Python puro: lexer → parser descendente recursivo → análisis semántico → generador de hechos Prolog. Informa todos los errores con su etapa, línea y columna, y sugiere correcciones (`SINTOMA` → ¿quisiste decir SINTOMAS?).
+- Los hechos se cargan con `assertz` (los predicados son `:- dynamic`) y se retiran con `retract` al recompilar: no se duplican, y lo que se borra del archivo desaparece del motor. El código generado se guarda en `reglas/reglas_generadas.pl`.
+- Al iniciar, el programa compila `reglas/enfermedades.reglas`. Si tiene errores, arranca con la base original y lo avisa.
+- Pestaña **📝 Reglas**: editor con números de línea y resaltado de sintaxis, «▶ Compilar y cargar», «💾 Guardar», «↺ Recargar archivo», panel de errores (al hacer clic, el cursor va a la línea) y el Prolog generado. Una especialidad nueva aparece en la derivación y en la pestaña Especialidades sin reiniciar.
+- `reglas/ejemplo_errores.reglas` contiene errores a propósito para demostrar el análisis.
+
+Gramática BNF, tabla de tokens, reglas semánticas y esquema de traducción: **[GRAMATICA.md](GRAMATICA.md)**.

@@ -1,8 +1,25 @@
 :- encoding(utf8).
 
+% Predicados que el lenguaje de reglas (carpeta lenguaje/) amplía en tiempo
+% de ejecución. Se declaran dinámicos porque consultar un segundo .pl con
+% hechos de estos predicados REEMPLAZARÍA los de este archivo; en cambio,
+% puente_prolog.py agrega los hechos del usuario con assertz y los retira
+% con retract al recompilar.
+:- dynamic sintoma_peso/3.
+:- dynamic especialista_recomendado/2.
+:- dynamic especialidad/1.
+:- dynamic prevalencia/2.
+:- dynamic nombre_visible/2.
+
 % ==========================================
 % BASE DE CONOCIMIENTO MÉDICA
 % ==========================================
+
+% escala_peso(Minimo, Maximo)
+% Escala entera de los pesos de sintoma_peso/3. La base usa de 1 a 4; el 5
+% queda para síntomas muy característicos. El análisis semántico del
+% lenguaje de reglas rechaza los pesos fuera de esta escala.
+escala_peso(1, 5).
 
 % sintoma_peso(Enfermedad, Sintoma, Peso)
 % Cada síntoma aporta un peso a la enfermedad: los síntomas más

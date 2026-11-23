@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from analitica import AnalizadorSalud
+from gui_reglas import PestanaReglas
 from pacientes import Paciente
 from puente_prolog import MotorDiagnostico
 from triaje import ExplicacionTriaje, NivelTriaje, ProtocoloTriaje, TriajeProlog
@@ -71,6 +72,34 @@ class MediLogicGUI:
         self.crear_interfaz()
         self.ajustar_tamano_ventana()
         self.inicializado = True
+        self.cargar_reglas_usuario_al_iniciar()
+
+    def cargar_reglas_usuario_al_iniciar(self):
+        """
+        Compila y carga reglas/enfermedades.reglas si existe. Si tiene errores,
+        el programa sigue solo con la base de motor_diagnostico.pl y lo avisa.
+        """
+        if not self.pestana_reglas.existe_archivo():
+            return
+        resultado = self.pestana_reglas.compilar_y_cargar()
+        if not resultado.ok:
+            messagebox.showwarning(
+                "Reglas del usuario",
+                f"reglas/enfermedades.reglas tiene {len(resultado.errores)} error(es) y no se cargó.\n"
+                "El programa funciona con la base de conocimiento original.\n"
+                "Revisa los errores en la pestaña «📝 Reglas»."
+            )
+
+    def al_cargar_reglas(self, resultado):
+        """
+        Tras compilar bien las reglas del usuario: recarga nombres visibles y
+        especialidades desde Prolog y redibuja lo que depende de ellas, para que
+        una especialidad nueva (p. ej. Infectología) aparezca sin reiniciar.
+        """
+        cargar_nombres_visibles(self.motor)
+        self.especialidades = self.motor.listar_especialidades()
+        self.construir_radios_especialidad()
+        self.actualizar_pestana_especialidades()
 
     def ajustar_tamano_ventana(self):
         """
@@ -104,19 +133,23 @@ class MediLogicGUI:
         # Especialidades disponibles según la base de conocimiento Prolog
         self.especialidades = self.motor.listar_especialidades()
 
-        # Crear las 3 pestañas
+        # Crear las 4 pestañas
         self.tab_diagnostico = ttk.Frame(self.notebook)
         self.tab_analitica = ttk.Frame(self.notebook)
         self.tab_especialidades = ttk.Frame(self.notebook)
+        self.tab_reglas = ttk.Frame(self.notebook)
 
         self.notebook.add(self.tab_diagnostico, text=" 🩺 Diagnóstico y Clasificación ")
         self.notebook.add(self.tab_analitica, text=" 📊 Analítica y Estadísticas ")
         self.notebook.add(self.tab_especialidades, text=" 🏥 Especialidades ")
+        self.notebook.add(self.tab_reglas, text=" 📝 Reglas ")
 
         # Construir contenido de cada pestaña
         self.build_tab_diagnostico()
         self.build_tab_analitica()
         self.build_tab_especialidades()
+        # Editor y compilador del lenguaje de reglas (gui_reglas.py)
+        self.pestana_reglas = PestanaReglas(self.tab_reglas, self.motor, self.al_cargar_reglas)
 
     # ==========================================
     # PESTAÑA 1: DIAGNÓSTICO Y TRIAJE
@@ -170,25 +203,22 @@ class MediLogicGUI:
         self.frame_derivacion = ttk.LabelFrame(self.tab_diagnostico, text="Derivar paciente a especialidad")
         self.frame_derivacion.pack(fill="x", padx=10, pady=3)
 
+        self.frame_derivacion.columnconfigure(0, weight=1)
+
         # Una sola opción de derivación: botones de radio con una variable compartida
         self.var_especialidad = tk.StringVar(value="")
         # Se guardan para poder habilitarlos o deshabilitarlos (derivación automática)
         self.radios_especialidad: list[ttk.Radiobutton] = []
-        columnas_radios = 4
-        for i, esp in enumerate(self.especialidades):
-            radio = ttk.Radiobutton(
-                self.frame_derivacion,
-                text=formatear_nombre(esp),
-                value=esp,
-                variable=self.var_especialidad
-            )
-            radio.grid(row=i // columnas_radios, column=i % columnas_radios, padx=8, pady=1, sticky="w")
-            self.radios_especialidad.append(radio)
+        self.radios_habilitados = True  # como antes: activos hasta el primer análisis
+        # Los radios van en su propio frame para poder reconstruirlos cuando
+        # el lenguaje de reglas agrega especialidades
+        self.frame_radios = ttk.Frame(self.frame_derivacion)
+        self.frame_radios.grid(row=0, column=0, sticky="w")
+        self.construir_radios_especialidad()
 
         # Botones Derivar y ¿Por qué?: deshabilitados hasta que se evalúe un paciente
         frame_botones = ttk.Frame(self.frame_derivacion)
-        fila_botones = (len(self.especialidades) - 1) // columnas_radios + 1
-        frame_botones.grid(row=fila_botones, column=0, columnspan=columnas_radios, pady=5)
+        frame_botones.grid(row=1, column=0, pady=5)
 
         # Color de fondo (normal, al pasar el mouse) de cada botón cuando está habilitado
         self.colores_boton: dict[tk.Button, tuple[str, str]] = {}
@@ -229,6 +259,25 @@ class MediLogicGUI:
         self.txt_resultados.configure(yscrollcommand=scrollbar_res.set)
         self.txt_resultados.pack(side="left", fill="both", expand=True, padx=5, pady=5)
         scrollbar_res.pack(side="right", fill="y")
+
+    def construir_radios_especialidad(self, columnas: int = 4):
+        """(Re)crea un botón de radio por cada especialidad de self.especialidades."""
+        for radio in self.radios_especialidad:
+            radio.destroy()
+        self.radios_especialidad = []
+        if self.var_especialidad.get() not in self.especialidades:
+            self.var_especialidad.set("")
+        estado = tk.NORMAL if self.radios_habilitados else tk.DISABLED
+        for i, esp in enumerate(self.especialidades):
+            radio = ttk.Radiobutton(
+                self.frame_radios,
+                text=formatear_nombre(esp),
+                value=esp,
+                variable=self.var_especialidad,
+                state=estado,
+            )
+            radio.grid(row=i // columnas, column=i % columnas, padx=8, pady=1, sticky="w")
+            self.radios_especialidad.append(radio)
 
     @staticmethod
     def leer_numero(entrada: ttk.Entry, tipo: type, mensaje_error: str):
@@ -514,6 +563,7 @@ class MediLogicGUI:
 
     def habilitar_derivacion(self, habilitado: bool):
         """Habilita o deshabilita los radios de especialidad y el botón de derivar."""
+        self.radios_habilitados = habilitado
         estado = tk.NORMAL if habilitado else tk.DISABLED
         for radio in self.radios_especialidad:
             radio.config(state=estado)

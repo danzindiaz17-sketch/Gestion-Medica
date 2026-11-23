@@ -25,6 +25,50 @@ class MotorDiagnostico:
             raise MotorInferenciaError(
                 f"No se pudo cargar la base de conocimiento Prolog '{ruta}'. Detalle: {e}"
             ) from e
+        self.ruta_base = ruta
+        # Hechos agregados desde el lenguaje de reglas (para poder retirarlos)
+        self.hechos_usuario: list[str] = []
+
+    # ==========================================
+    # REGLAS DEL USUARIO (lenguaje de reglas)
+    # ==========================================
+    def _retirar(self, hechos: list[str]) -> None:
+        # retract/1 quita UNA cláusula que unifica; los hechos son términos
+        # cerrados (sin variables), así que se retira exactamente ese hecho
+        for hecho in hechos:
+            self._consultar(f"retract({hecho})")
+
+    def _agregar(self, hechos: list[str]) -> None:
+        for hecho in hechos:
+            self._consultar(f"assertz({hecho})")
+
+    def cargar_reglas_usuario(self, hechos: list[str]) -> None:
+        """
+        Reemplaza las reglas del usuario cargadas antes por estas.
+        Primero se retiran los hechos anteriores (así compilar dos veces no
+        duplica nada y una enfermedad borrada del archivo desaparece del motor)
+        y luego se agregan los nuevos con assertz. Si algo falla, se restaura
+        el estado anterior.
+        """
+        anteriores = self.hechos_usuario
+        self._retirar(anteriores)
+        self.hechos_usuario = []
+        agregados: list[str] = []
+        try:
+            for hecho in hechos:
+                self._agregar([hecho])
+                agregados.append(hecho)
+        except MotorInferenciaError:
+            self._retirar(agregados)
+            self._agregar(anteriores)
+            self.hechos_usuario = anteriores
+            raise
+        self.hechos_usuario = list(hechos)
+
+    def retirar_reglas_usuario(self) -> None:
+        """Deja el motor solo con la base de motor_diagnostico.pl."""
+        self._retirar(self.hechos_usuario)
+        self.hechos_usuario = []
 
     def _consultar(self, query: str) -> list[dict]:
         """Ejecuta una consulta y devuelve todas sus soluciones; traduce los errores de Prolog."""

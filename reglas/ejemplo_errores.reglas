@@ -1,0 +1,33 @@
+# Archivo con errores A PROPÓSITO para demostrar el análisis del compilador.
+# Ábrelo en la pestaña "📝 Reglas" (o compílalo) y revisa el panel de errores.
+
+ENFERMEDAD fiebre_tifoidea "Fiebre tifoidea"
+  SINTOMAS fiebre(3), dolor_abdominal(7), fiebre(2)     # peso 7 fuera de rango y fiebre repetida
+  ESPECIALISTA infectologia                             # no existe ni se declaró
+  PREVALENCIA rara
+FIN
+
+ENFERMEDAD gripe                                        # ya existe en motor_diagnostico.pl
+  SINTOMAS fiebre(3), tos(2)
+  ESPECIALISTA medicina_general
+FIN
+
+ENFERMEDAD varicela "Varicela"
+  SINTOMA fiebre(2), ampollas(4)                        # palabra clave mal escrita
+  ESPECIALISTA dermatologia
+FIN
+
+ENFERMEDAD sarampion "Sarampión"
+  SINTOMAS fiebre(2), manchas_rojas(4) @ tos(1)         # carácter inválido
+  ESPECIALISTA dermatologia
+FIN
+
+ENFERMEDAD otitis "Otitis"
+  SINTOMAS dolor_oido(4), fiebre(1)
+  ESPECIALISTA otorrinolaringologia
+                                                        # falta FIN
+ENFERMEDAD conjuntivitis "Conjuntivitis"
+  SINTOMAS ojo_rojo(4), lagrimeo(2)
+  ESPECIALISTA medicina_general
+  PREVALENCIA común                                     # con tilde: debe ser comun
+FIN
