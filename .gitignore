@@ -5,3 +5,6 @@ __pycache__/
 reglas/reglas_generadas.pl
 datos/*
 !datos/.gitkeep
+.pytest_cache/
+.coverage
+htmlcov/

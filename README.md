@@ -22,6 +22,18 @@ pip install -r requirements.txt
 python gui_main.py
 ```
 
+## Pruebas
+
+```bash
+py -m pip install -r requirements-dev.txt
+py -m pytest -v                                    # 288 pruebas de Python (pytest)
+swipl -g run_tests -t halt tests/test_motor.plt    # 43 pruebas de Prolog (plunit)
+```
+
+Las pruebas cubren las validaciones, los límites exactos del triaje, la equivalencia entre Prolog y Python en 1000 casos aleatorios, el diagnóstico, el lenguaje de reglas, la persistencia y la analítica. Si SWI-Prolog no está instalado, las pruebas que lo necesitan se saltan en vez de fallar.
+
+Cómo medir la cobertura, qué cubre cada archivo y la tabla de casos de prueba con los resultados: **[PRUEBAS.md](PRUEBAS.md)**.
+
 ## Diseño
 
 ```
