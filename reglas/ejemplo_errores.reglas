@@ -1,5 +1,5 @@
 # Archivo con errores A PROPÓSITO para demostrar el análisis del compilador.
-# Ábrelo en la pestaña "📝 Reglas" (o compílalo) y revisa el panel de errores.
+# Ábrelo en la pestaña "Reglas" (o compílalo) y revisa el panel de errores.
 
 ENFERMEDAD fiebre_tifoidea "Fiebre tifoidea"
   SINTOMAS fiebre(3), dolor_abdominal(7), fiebre(2)     # peso 7 fuera de rango y fiebre repetida

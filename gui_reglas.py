@@ -1,10 +1,4 @@
-"""
-Pestaña "📝 Reglas": editor del lenguaje de reglas con números de línea,
-resaltado de sintaxis, panel de errores y vista del código Prolog generado.
-
-El resaltado reutiliza el lexer del compilador (lenguaje/lexer.py): el editor
-colorea exactamente los mismos tokens que verá el compilador.
-"""
+"""Pestaña Reglas: editor del lenguaje de reglas, panel de errores y Prolog generado."""
 
 from __future__ import annotations
 
@@ -26,7 +20,6 @@ RUTA_GENERADO = os.path.join(BASE_DIR, "reglas", "reglas_generadas.pl")
 
 FUENTE = ("Consolas", 10)
 
-# Colores del resaltado (tag -> opciones de Tk)
 ESTILOS = {
     "clave": {"foreground": "#0033b3", "font": ("Consolas", 10, "bold")},
     "comentario": {"foreground": "#8c8c8c", "font": ("Consolas", 10, "italic")},
@@ -34,6 +27,7 @@ ESTILOS = {
     "cadena": {"foreground": "#067d17"},
     "invalido": {"foreground": "white", "background": "#d32f2f"},
 }
+# El resaltado usa el lexer del compilador: colorea los mismos tokens que verá el compilador
 TAG_DE_TOKEN = {lx.COMENTARIO: "comentario", lx.ENTERO: "numero", lx.CADENA: "cadena", lx.ERROR: "invalido"}
 TAG_DE_TOKEN.update({clave: "clave" for clave in lx.PALABRAS_CLAVE})
 
@@ -44,7 +38,7 @@ class PestanaReglas:
                  ruta_reglas: str = RUTA_REGLAS, ruta_generado: str = RUTA_GENERADO):
         self.padre = padre
         self.motor = motor
-        self.al_cargar = al_cargar          # la ventana principal refresca derivación y especialidades
+        self.al_cargar = al_cargar
         self.ruta_reglas = ruta_reglas
         self.ruta_generado = ruta_generado
         self.ultimo_resultado: ResultadoCompilacion | None = None
@@ -56,17 +50,14 @@ class PestanaReglas:
         self._construir_paneles()
         self.cargar_archivo()
 
-    # ==========================================
-    # CONSTRUCCIÓN
-    # ==========================================
     def _construir_barra(self):
         barra = ttk.Frame(self.padre)
         barra.pack(fill="x", padx=10, pady=(6, 3))
 
         botones = [
-            ("▶ Compilar y cargar", "#2e7d32", self.compilar_y_cargar),
-            ("💾 Guardar", "#0052cc", self.guardar),
-            ("↺ Recargar archivo", "#6d4c41", self.recargar_archivo),
+            ("Compilar y cargar", "#2e7d32", self.compilar_y_cargar),
+            ("Guardar", "#0052cc", self.guardar),
+            ("Recargar archivo", "#6d4c41", self.recargar_archivo),
         ]
         for texto, color, comando in botones:
             tk.Button(barra, text=texto, bg=color, fg="white", activebackground=color,
@@ -83,7 +74,6 @@ class PestanaReglas:
         paneles = ttk.Panedwindow(self.padre, orient="vertical")
         paneles.pack(fill="both", expand=True, padx=10, pady=(0, 6))
 
-        # --- Editor con números de línea ---
         marco_editor = ttk.LabelFrame(paneles, text="Editor — reglas/enfermedades.reglas")
         self.numeros = tk.Canvas(marco_editor, width=38, bg="#f0f0f0", highlightthickness=0)
         self.editor = tk.Text(marco_editor, height=13, font=FUENTE, wrap="none", undo=True,
@@ -103,16 +93,13 @@ class PestanaReglas:
         self.editor.tag_raise("invalido")
 
         self.editor.bind("<<Modified>>", self._al_modificar)
-        # <<Modified>> solo avisa cuando el texto pasa de "sin cambios" a "con
-        # cambios"; el resaltado se programa en cada tecla soltada
+        # <<Modified>> se dispara una sola vez: el resaltado se programa en cada tecla
         self.editor.bind("<KeyRelease>", self._programar_resaltado)
         self.editor.bind("<Configure>", lambda e: self._dibujar_numeros())
-        # Al cerrar la ventana se cancelan los redibujos pendientes (si no, Tk
-        # intentaría ejecutarlos sobre un widget ya destruido)
+        # Cancela los redibujos pendientes: Tk fallaría al ejecutarlos tras destruir el widget
         self.editor.bind("<Destroy>", self._cancelar_pendientes)
         paneles.add(marco_editor, weight=3)
 
-        # --- Abajo: errores (izquierda) y Prolog generado (derecha) ---
         abajo = ttk.Panedwindow(paneles, orient="horizontal")
 
         marco_err = ttk.LabelFrame(abajo, text="Errores y advertencias (clic para ir a la línea)")
@@ -128,7 +115,6 @@ class PestanaReglas:
         self.tabla_errores.bind("<<TreeviewSelect>>", self._ir_a_error)
         scroll_err = ttk.Scrollbar(marco_err, orient="vertical", command=self.tabla_errores.yview)
         self.tabla_errores.configure(yscrollcommand=scroll_err.set)
-        # Mensaje completo del error seleccionado (en la tabla puede quedar cortado)
         self.lbl_detalle = ttk.Label(marco_err, text="", foreground="#333333", wraplength=700,
                                      justify="left")
         self.lbl_detalle.pack(side="bottom", fill="x", padx=4, pady=(2, 2))
@@ -147,9 +133,6 @@ class PestanaReglas:
 
         paneles.add(abajo, weight=2)
 
-    # ==========================================
-    # EDITOR: números de línea y resaltado
-    # ==========================================
     def _cancelar_pendientes(self, _evento=None):
         for pendiente in (self._resaltado_pendiente, self._dibujo_pendiente):
             if pendiente:
@@ -175,14 +158,13 @@ class PestanaReglas:
             self.numeros.create_text(34, info[1], anchor="ne", text=linea,
                                      font=FUENTE, fill="#888888")
             indice = self.editor.index(f"{indice}+1line")
-            if indice.split(".")[0] == linea:  # última línea
+            if indice.split(".")[0] == linea:
                 break
 
     def _al_modificar(self, _evento=None):
         self._actualizar_etiqueta_archivo()
 
     def _programar_resaltado(self, _evento=None):
-        # Se resalta un instante después de dejar de escribir
         if self._resaltado_pendiente:
             self.editor.after_cancel(self._resaltado_pendiente)
         self._resaltado_pendiente = self.editor.after(120, self.resaltar)
@@ -220,9 +202,6 @@ class PestanaReglas:
         cambios = " • sin guardar" if self.editor.edit_modified() else ""
         self.lbl_archivo.config(text=f"{nombre}{cambios}")
 
-    # ==========================================
-    # ARCHIVO
-    # ==========================================
     def existe_archivo(self) -> bool:
         return os.path.isfile(self.ruta_reglas)
 
@@ -239,7 +218,7 @@ class PestanaReglas:
             f.write(self.texto())
         self.editor.edit_modified(False)
         self._actualizar_etiqueta_archivo()
-        self._estado("💾 Guardado", "#0052cc")
+        self._estado("Guardado", "#0052cc")
 
     def recargar_archivo(self):
         if self.editor.edit_modified() and not messagebox.askyesno(
@@ -247,20 +226,13 @@ class PestanaReglas:
                 parent=self.padre):
             return
         self.cargar_archivo()
-        self._estado("↺ Archivo recargado (pulsa Compilar para aplicarlo)", "#6d4c41")
+        self._estado("Archivo recargado (pulsa Compilar para aplicarlo)", "#6d4c41")
 
-    # ==========================================
-    # COMPILACIÓN
-    # ==========================================
     def _estado(self, texto: str, color: str):
         self.lbl_estado.config(text=texto, fg=color)
 
     def compilar_y_cargar(self) -> ResultadoCompilacion:
-        """
-        Compila el texto del editor. Si no hay errores, reemplaza en el motor
-        las reglas del usuario anteriores por las nuevas y avisa a la ventana
-        principal. Si hay errores, el motor queda como estaba.
-        """
+        """Compila el editor y, si no hay errores, reemplaza las reglas del usuario en el motor."""
         contexto = ContextoBase.desde_archivo_pl(self.motor.ruta_base)
         resultado = compilar(self.texto(), contexto)
         self.ultimo_resultado = resultado
@@ -269,14 +241,14 @@ class PestanaReglas:
             try:
                 self.motor.cargar_reglas_usuario(resultado.hechos)
             except MotorInferenciaError as e:
-                self._estado("✖ Prolog rechazó las reglas", "#c62828")
+                self._estado("Prolog rechazó las reglas", "#c62828")
                 messagebox.showerror("Error al cargar en Prolog", str(e), parent=self.padre)
                 return resultado
             escribir_archivo(resultado.codigo_prolog, self.ruta_generado)
-            self._estado("✔ " + resultado.resumen(), "#2e7d32")
+            self._estado(resultado.resumen(), "#2e7d32")
             self.al_cargar(resultado)
         else:
-            self._estado("✖ " + resultado.resumen() + " (el motor no cambió)", "#c62828")
+            self._estado(resultado.resumen() + " (el motor no cambió)", "#c62828")
 
         self._mostrar_errores(resultado)
         self._mostrar_prolog(resultado)

@@ -1,10 +1,4 @@
-"""
-Nodos del árbol de sintaxis abstracta (AST).
-
-El parser construye estos objetos; el análisis semántico y el generador solo
-trabajan con ellos (ya no ven tokens ni texto). Cada nodo guarda la línea y
-columna donde empieza, para que los errores semánticos señalen el lugar exacto.
-"""
+"""Nodos del árbol de sintaxis abstracta (AST); cada uno guarda su línea y columna."""
 
 from __future__ import annotations
 
@@ -18,7 +12,7 @@ class Sintoma:
     peso: int
     linea: int
     columna: int
-    columna_peso: int = 0  # para señalar el número cuando el peso está fuera de rango
+    columna_peso: int = 0
 
 
 @dataclass
@@ -32,18 +26,12 @@ class DefEspecialidad:
 
 @dataclass
 class DefEnfermedad:
-    """
-    def_enfermedad ::= "ENFERMEDAD" IDENT [ CADENA ]
-                       "SINTOMAS" sintoma { "," sintoma }
-                       "ESPECIALISTA" IDENT
-                       [ "PREVALENCIA" ( "rara" | "comun" | "muy_comun" ) ]
-                       "FIN"
-    """
+    """def_enfermedad ::= ENFERMEDAD IDENT [CADENA] SINTOMAS ... ESPECIALISTA IDENT [PREVALENCIA ...] FIN"""
     nombre: str
     nombre_visible: str | None
     sintomas: list[Sintoma]
     especialista: str
-    prevalencia: str | None   # "rara", "comun", "muy_comun" o None si se omite
+    prevalencia: str | None
     linea: int
     columna: int
     linea_especialista: int = 0
@@ -66,7 +54,7 @@ class Programa:
 
 
 def ast_a_texto(programa: Programa) -> str:
-    """Dibuja el AST como árbol de texto (para depurar y para el informe)."""
+    """Dibuja el AST como árbol de texto."""
     lineas = [f"Programa ({len(programa.sentencias)} sentencias)"]
     for i, s in enumerate(programa.sentencias):
         ultima = i == len(programa.sentencias) - 1

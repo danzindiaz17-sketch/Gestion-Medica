@@ -1,15 +1,4 @@
-"""
-Pacientes de ejemplo para demostrar la analítica.
-
-Aquí solo se definen los DATOS DE ENTRADA (edad, signos, síntomas): el
-triaje, los diagnósticos y la especialidad se obtienen evaluando cada caso
-con el motor real (Prolog), igual que un registro hecho a mano. Así los
-resultados son coherentes con la base de conocimiento vigente.
-
-Los casos cubren de niños a adultos mayores, los tres niveles de triaje,
-varias enfermedades y especialidades, pacientes derivados y sin derivar, y
-fechas repartidas en los últimos 30 días.
-"""
+"""Pacientes de ejemplo para la analítica, evaluados con el motor real."""
 
 from __future__ import annotations
 
@@ -19,8 +8,6 @@ from datetime import datetime, timedelta
 from pacientes import Paciente
 
 # (nombre, edad, (sat, presión, temp, FC, FR), síntomas, ¿derivar?, hace_días, hora)
-# ¿derivar? = True: se deriva a la especialidad del diagnóstico principal.
-# (Urgencia Roja se deriva sola a Emergencias, como en la GUI.)
 CASOS = [
     ("Mateo Rojas", 3, (96, 95, 38.6, 120, 28), "tos", False, 29, 9),
     ("Valentina Cruz", 8, (98, 105, 37.0, 90, 18), "diarrea, vómito, náusea", True, 27, 11),
@@ -47,12 +34,7 @@ CASOS = [
 
 def crear_pacientes_ejemplo(evaluar: Callable[[Paciente], dict], numero_inicial: int,
                             ahora: datetime | None = None) -> list[Paciente]:
-    """
-    Crea y evalúa los pacientes de ejemplo con IDs consecutivos desde numero_inicial.
-    evaluar(paciente) es la misma evaluación que usa la GUI (triaje + diagnóstico
-    con Prolog); debe dejar el resultado en el paciente y devolver
-    {"especialidad_auto": ..., "diagnosticos": [...]}.
-    """
+    """Crea y evalúa los pacientes de ejemplo con IDs consecutivos desde numero_inicial."""
     ahora = ahora or datetime.now()
     pacientes = []
     for i, (nombre, edad, signos, sintomas, derivar, dias, hora) in enumerate(CASOS):

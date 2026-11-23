@@ -67,7 +67,7 @@ RepositorioPacientes (ABC)   (repositorio.py)
 
 El historial de pacientes se guarda en **`datos/pacientes.json`**. La carpeta está en el `.gitignore`, porque son datos de pacientes y no se suben; solo se versiona `datos/.gitkeep`.
 
-- **Cuándo se guarda**: automáticamente al registrar un paciente, al derivarlo y al eliminarlo. La barra inferior muestra «💾 N pacientes guardados». Al iniciar se carga el historial, y la numeración continúa desde el mayor entre `ultimo_id` y el ID más alto (si existe P-007, el siguiente es P-008). `ultimo_id` se conserva aunque se elimine ese paciente, así un ID eliminado nunca se reutiliza. Los JSON anteriores, que no lo tienen, se cargan igual: el contador se calcula con el ID más alto.
+- **Cuándo se guarda**: automáticamente al registrar un paciente, al derivarlo y al eliminarlo. La barra inferior muestra «N pacientes guardados». Al iniciar se carga el historial, y la numeración continúa desde el mayor entre `ultimo_id` y el ID más alto (si existe P-007, el siguiente es P-008). `ultimo_id` se conserva aunque se elimine ese paciente, así un ID eliminado nunca se reutiliza. Los JSON anteriores, que no lo tienen, se cargan igual: el contador se calcula con el ID más alto.
 - **Qué se guarda**: es un historial, así que al cargar **no** se vuelve a consultar Prolog. Se conserva lo que se determinó en su momento:
   - datos personales, los 5 signos vitales y los síntomas;
   - triaje con sus motivos y el ajuste por edad;
@@ -89,16 +89,16 @@ El historial de pacientes se guarda en **`datos/pacientes.json`**. La carpeta es
   - Escritura atómica: primero se escribe un archivo temporal y luego `os.replace` lo pone en lugar del anterior. Un cierre a mitad de escritura no corrompe el JSON.
   - Si el archivo está dañado, se renombra a `pacientes_dañado_<fecha>.json`, el programa arranca vacío y avisa.
   - Cada paciente se reconstruye con `Paciente.desde_dict()`, que pasa por las mismas validaciones que un registro nuevo. Un paciente con datos imposibles (p. ej. saturación 24) se omite con aviso y los demás se cargan.
-- **Exportar**: en Analítica, «📤 Exportar» guarda el historial con nombres legibles. Incluye 13 columnas: ID, fecha, nombre, edad, los 5 signos, triaje, síntomas, diagnóstico principal con % y derivación. El diálogo ofrece dos tipos:
+- **Exportar**: en Analítica, «Exportar» guarda el historial con nombres legibles. Incluye 13 columnas: ID, fecha, nombre, edad, los 5 signos, triaje, síntomas, diagnóstico principal con % y derivación. El diálogo ofrece dos tipos:
   - **Excel (\*.xlsx)**, el predeterminado. Se genera con `pandas.to_excel` y `openpyxl`, con encabezados en negrita, la fila de encabezado congelada y el ancho de columnas ajustado. La edad y los signos quedan como números y la fecha como fecha, así se puede ordenar, filtrar y calcular.
   - **CSV (\*.csv)**: separador `;` y codificación `utf-8-sig`, para que Excel con configuración en español lo abra en columnas y con tildes. Los decimales van con punto (`36.8`).
 - **Otras acciones en Analítica**:
-  - «🗑 Eliminar paciente» borra el seleccionado, con confirmación.
-  - «🧪 Cargar datos de ejemplo» agrega 20 pacientes variados, de 2 a 86 años, con los 3 niveles de triaje y fechas de los últimos 30 días. Se evalúan con el motor Prolog real y quedan marcados como ejemplo: pulsarlo de nuevo no los duplica.
+  - «Eliminar paciente» borra el seleccionado, con confirmación.
+  - «Cargar datos de ejemplo» agrega 20 pacientes variados, de 2 a 86 años, con los 3 niveles de triaje y fechas de los últimos 30 días. Se evalúan con el motor Prolog real y quedan marcados como ejemplo: pulsarlo de nuevo no los duplica.
 
 ## Gráficos
 
-La pestaña **📈 Gráficos** resume el historial en una figura de 2×2. Se actualiza sola al iniciar, al registrar, derivar o eliminar un paciente y al cargar los datos de ejemplo. «🔄 Actualizar» la redibuja a mano y «🖼 Guardar como PNG» la guarda a 150 dpi.
+La pestaña **Gráficos** resume el historial en una figura de 2×2. Se actualiza sola al iniciar, al registrar, derivar o eliminar un paciente y al cargar los datos de ejemplo. «Actualizar» la redibuja a mano y «Guardar como PNG» la guarda a 150 dpi.
 
 | Gráfico | Qué muestra |
 |---|---|
@@ -158,7 +158,7 @@ FIN
 - El compilador está en `lenguaje/`, escrito en Python puro: lexer → parser descendente recursivo → análisis semántico → generador de hechos Prolog. Informa todos los errores con su etapa, línea y columna, y sugiere correcciones (`SINTOMA` → ¿quisiste decir SINTOMAS?).
 - Los hechos se cargan con `assertz` (los predicados son `:- dynamic`) y se retiran con `retract` al recompilar: no se duplican, y lo que se borra del archivo desaparece del motor. El código generado se guarda en `reglas/reglas_generadas.pl`.
 - Al iniciar, el programa compila `reglas/enfermedades.reglas`. Si tiene errores, arranca con la base original y lo avisa.
-- Pestaña **📝 Reglas**: editor con números de línea y resaltado de sintaxis, «▶ Compilar y cargar», «💾 Guardar», «↺ Recargar archivo», panel de errores (al hacer clic, el cursor va a la línea) y el Prolog generado. Una especialidad nueva aparece en la derivación y en la pestaña Especialidades sin reiniciar.
+- Pestaña **Reglas**: editor con números de línea y resaltado de sintaxis, «Compilar y cargar», «Guardar», «Recargar archivo», panel de errores (al hacer clic, el cursor va a la línea) y el Prolog generado. Una especialidad nueva aparece en la derivación y en la pestaña Especialidades sin reiniciar.
 - `reglas/ejemplo_errores.reglas` contiene errores a propósito para demostrar el análisis.
 
 Gramática BNF, tabla de tokens, reglas semánticas y esquema de traducción: **[GRAMATICA.md](GRAMATICA.md)**.

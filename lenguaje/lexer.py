@@ -1,49 +1,31 @@
-"""
-ETAPA 1 — Análisis léxico.
-
-Recorre el texto carácter a carácter y lo agrupa en tokens. Se escribe a mano
-(sin expresiones regulares ni librerías) para que cada decisión sea visible:
-
-    palabra   letra { letra | dígito | "_" }  -> palabra clave, IDENT o PALABRA
-    número    dígito { dígito }               -> ENTERO
-    cadena    '"' ... '"'                     -> CADENA (sin las comillas)
-    símbolos  "(" ")" ","                     -> PAR_IZQ, PAR_DER, COMA
-    "#" ...   hasta fin de línea              -> comentario (se descarta)
-    espacios, tabuladores y saltos de línea   -> se descartan
-
-Un carácter que no pertenece al lenguaje (p. ej. '@') produce un error léxico
-con su línea y columna; el lexer sigue analizando para informar todos los
-errores y deja un token ERROR en su lugar, que el parser salta sin repetir
-el mensaje.
-"""
+"""Análisis léxico escrito a mano: texto -> tokens, con todos los errores y sus posiciones."""
 
 from dataclasses import dataclass
 
 from lenguaje.errores import LEXICO, ErrorCompilacion
 
-# Tipos de token
 PALABRAS_CLAVE = ("ESPECIALIDAD", "ENFERMEDAD", "SINTOMAS", "ESPECIALISTA", "PREVALENCIA", "FIN")
-IDENT = "IDENT"          # [a-z][a-z0-9_]*
-ENTERO = "ENTERO"        # [0-9]+
-CADENA = "CADENA"        # "..."
-PAR_IZQ = "PAR_IZQ"      # (
-PAR_DER = "PAR_DER"      # )
-COMA = "COMA"            # ,
-PALABRA = "PALABRA"      # palabra que no es palabra clave ni IDENT válido (p. ej. "SINTOMA", "Dengue")
-COMENTARIO = "COMENTARIO"  # solo si se piden (resaltado de sintaxis)
-ERROR = "ERROR"          # carácter inválido (ya informado como error léxico)
-EOF = "EOF"              # fin del archivo
+IDENT = "IDENT"
+ENTERO = "ENTERO"
+CADENA = "CADENA"
+PAR_IZQ = "PAR_IZQ"
+PAR_DER = "PAR_DER"
+COMA = "COMA"
+PALABRA = "PALABRA"      # ni palabra clave ni IDENT válido (p. ej. "SINTOMA", "Dengue")
+COMENTARIO = "COMENTARIO"
+ERROR = "ERROR"          # carácter inválido, ya informado: el parser lo salta sin repetirlo
+EOF = "EOF"
 
 SIMBOLOS = {"(": PAR_IZQ, ")": PAR_DER, ",": COMA}
 
 
 @dataclass(frozen=True)
 class Token:
-    tipo: str       # una palabra clave ("FIN", ...) o IDENT, ENTERO, CADENA, ...
-    valor: object   # texto del token; int para ENTERO; contenido sin comillas para CADENA
-    linea: int      # empieza en 1
-    columna: int    # empieza en 1
-    longitud: int = 1  # caracteres que ocupa en el texto (para resaltar y señalar errores)
+    tipo: str
+    valor: object   # int para ENTERO; sin comillas para CADENA
+    linea: int
+    columna: int
+    longitud: int = 1
 
     def __str__(self) -> str:
         return f"{self.tipo:<13} {self.valor!r:<26} línea {self.linea}, col {self.columna}"
@@ -66,7 +48,6 @@ class Lexer:
         self.tokens: list[Token] = []
         self.errores: list[ErrorCompilacion] = []
 
-    # --- lectura de caracteres -------------------------------------------
     def _actual(self) -> str:
         return self.texto[self.pos] if self.pos < len(self.texto) else ""
 
@@ -83,9 +64,8 @@ class Lexer:
     def _error(self, linea: int, columna: int, mensaje: str) -> None:
         self.errores.append(ErrorCompilacion(LEXICO, linea, columna, mensaje))
 
-    # --- análisis --------------------------------------------------------
     def analizar(self) -> list[Token]:
-        """Devuelve la lista de tokens (terminada en EOF); los errores quedan en self.errores."""
+        """Lista de tokens terminada en EOF; los errores quedan en self.errores."""
         while self.pos < len(self.texto):
             c = self._actual()
             linea, columna = self.linea, self.columna
@@ -126,12 +106,11 @@ class Lexer:
             self._avanzar()
         palabra = self.texto[inicio:self.pos]
         if palabra in PALABRAS_CLAVE:
-            tipo = palabra                     # cada palabra clave es su propio tipo
+            tipo = palabra
         elif es_ident_valido(palabra):
             tipo = IDENT
         else:
-            # Mayúsculas o tildes: no es léxicamente un error, pero ninguna regla
-            # de la gramática la acepta; el parser lo informa con una sugerencia.
+            # No es un error léxico: el parser lo informa con una sugerencia
             tipo = PALABRA
         self.tokens.append(Token(tipo, palabra, linea, columna, len(palabra)))
 
@@ -144,7 +123,7 @@ class Lexer:
 
     def _cadena(self, linea: int, columna: int) -> None:
         inicio = self.pos
-        self._avanzar()  # comilla de apertura
+        self._avanzar()
         contenido = []
         while True:
             c = self._actual()

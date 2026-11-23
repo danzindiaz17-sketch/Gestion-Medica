@@ -1,20 +1,4 @@
-"""
-ETAPA 3 — Análisis semántico.
-
-El AST ya es sintácticamente correcto; aquí se comprueba que tenga SENTIDO
-frente a la base de conocimiento (motor_diagnostico.pl). Se recorren todas
-las sentencias y se juntan TODOS los errores, no solo el primero.
-
-Errores (impiden compilar):
-  * peso fuera de la escala de la base (escala_peso/2 del .pl)
-  * síntoma repetido en la misma enfermedad
-  * enfermedad repetida en el archivo o que ya existe en la base
-  * especialidad repetida en el archivo o que ya existe en la base
-  * especialista que no existe en la base ni se declaró con ESPECIALIDAD
-  * enfermedad sin síntomas
-Advertencias (no impiden compilar):
-  * síntoma nuevo que no usa ninguna otra enfermedad (posible error de tipeo)
-"""
+"""Análisis semántico: valida el AST frente a la base de conocimiento."""
 
 from __future__ import annotations
 
@@ -30,11 +14,7 @@ RUTA_BASE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 
 @dataclass
 class ContextoBase:
-    """
-    Lo que la base de conocimiento ya define. Se lee del archivo .pl (no del
-    motor en memoria) para que las reglas que el usuario cargó antes no
-    cuenten como "ya existentes" al recompilar.
-    """
+    """Lo que ya define la base; se lee del .pl y no del motor, para no contar las reglas del usuario."""
     enfermedades: set[str] = field(default_factory=set)
     especialidades: set[str] = field(default_factory=set)
     sintomas: set[str] = field(default_factory=set)
@@ -44,8 +24,7 @@ class ContextoBase:
     @classmethod
     def desde_archivo_pl(cls, ruta: str = RUTA_BASE) -> ContextoBase:
         with open(ruta, encoding="utf-8") as f:
-            # Se quitan los comentarios % para no leer hechos de ejemplo
-            texto = "\n".join(linea.split("%", 1)[0] for linea in f)
+            texto = "\n".join(linea.split("%", 1)[0] for linea in f)  # ignora hechos comentados
         ctx = cls()
         for enf, sin in re.findall(r"^\s*sintoma_peso\(\s*(\w+)\s*,\s*(\w+)\s*,\s*\d+\s*\)\.", texto, re.M):
             ctx.enfermedades.add(enf)
@@ -70,8 +49,7 @@ class AnalizadorSemantico:
         self.advertencias.append(ErrorCompilacion(SEMANTICO, linea, columna, mensaje))
 
     def analizar(self, programa: Programa) -> None:
-        # Primera pasada: tabla de símbolos con las especialidades declaradas,
-        # así un ESPECIALISTA puede usar una especialidad declarada más abajo.
+        # Primera pasada: un ESPECIALISTA puede usar una especialidad declarada más abajo
         declaradas: dict[str, DefEspecialidad] = {}
         for esp in programa.especialidades:
             if esp.nombre in self.ctx.especialidades:
@@ -84,13 +62,11 @@ class AnalizadorSemantico:
             else:
                 declaradas[esp.nombre] = esp
 
-        # Cuántas enfermedades del archivo usan cada síntoma (para las advertencias)
         uso_sintomas: dict[str, int] = {}
         for enf in programa.enfermedades:
             for nombre in {s.nombre for s in enf.sintomas}:
                 uso_sintomas[nombre] = uso_sintomas.get(nombre, 0) + 1
 
-        # Segunda pasada: cada enfermedad
         vistas: dict[str, DefEnfermedad] = {}
         for enf in programa.enfermedades:
             self._enfermedad(enf, vistas, declaradas, uso_sintomas)

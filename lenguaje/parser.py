@@ -1,25 +1,4 @@
-"""
-ETAPA 2 — Análisis sintáctico.
-
-Parser descendente recursivo: un método por cada regla de la gramática BNF
-(ver GRAMATICA.md). Cada método mira el token actual (un solo token de
-anticipación, LL(1)) para decidir qué alternativa seguir y devuelve el nodo
-del AST correspondiente.
-
-    programa         ::= { sentencia }
-    sentencia        ::= def_especialidad | def_enfermedad
-    def_especialidad ::= "ESPECIALIDAD" IDENT [ CADENA ]
-    def_enfermedad   ::= "ENFERMEDAD" IDENT [ CADENA ]
-                         "SINTOMAS" sintoma { "," sintoma }
-                         "ESPECIALISTA" IDENT
-                         [ "PREVALENCIA" ( "rara" | "comun" | "muy_comun" ) ]
-                         "FIN"
-    sintoma          ::= IDENT "(" ENTERO ")"
-
-Recuperación de errores (modo pánico): ante un error se descarta la sentencia
-en curso, se avanza hasta su FIN o hasta la siguiente ENFERMEDAD/ESPECIALIDAD
-y se sigue analizando, para informar todos los errores en una sola pasada.
-"""
+"""Análisis sintáctico: parser descendente recursivo LL(1) con recuperación de errores en modo pánico."""
 
 import difflib
 
@@ -42,7 +21,6 @@ class Parser:
         self.pos = 0
         self.errores: list[ErrorCompilacion] = []
 
-    # --- utilidades ------------------------------------------------------
     @property
     def actual(self) -> Token:
         return self.tokens[self.pos]
@@ -63,12 +41,11 @@ class Parser:
 
     @staticmethod
     def _sugerencia(token: Token, candidatos) -> str:
-        """Si la palabra encontrada se parece a una esperada: ' — ¿quisiste decir X?'."""
+        """' — ¿quisiste decir X?' si la palabra se parece a una esperada."""
         if token.tipo not in (lx.IDENT, lx.PALABRA) + lx.PALABRAS_CLAVE:
             return ""
         texto = str(token.valor)
-        # Las palabras clave se comparan en mayúsculas (sintomas -> SINTOMAS);
-        # los valores en minúsculas (Comun, común -> comun)
+        # Palabras clave en mayúsculas (sintomas -> SINTOMAS), valores en minúsculas (Comun -> comun)
         normalizado = texto.upper() if any(c.isupper() for c in candidatos[0]) else texto.lower()
         parecidas = difflib.get_close_matches(normalizado, candidatos, n=1, cutoff=0.6)
         if parecidas and parecidas[0] != texto:
@@ -78,8 +55,7 @@ class Parser:
     def _error(self, esperado: str, candidatos=(), token: Token | None = None):
         token = token or self.actual
         if token.tipo == lx.ERROR:
-            # El carácter inválido ya se informó en el análisis léxico:
-            # no se repite el mensaje, solo se abandona la sentencia.
+            # Ya se informó como error léxico: solo se abandona la sentencia
             raise _ErrorSintactico()
         mensaje = f"se esperaba {esperado} pero se encontró {self._describir(token)}"
         if candidatos:
@@ -100,13 +76,12 @@ class Parser:
         return self._avanzar()
 
     def _sincronizar(self) -> None:
-        """Modo pánico: salta hasta después de FIN o hasta el inicio de otra sentencia."""
+        """Modo pánico: salta hasta después de FIN o hasta la siguiente sentencia."""
         while self.actual.tipo not in (lx.EOF, "FIN") + INICIO_SENTENCIA:
             self._avanzar()
         if self.actual.tipo == "FIN":
             self._avanzar()
 
-    # --- reglas de la gramática -----------------------------------------
     def programa(self) -> Programa:
         """programa ::= { sentencia }"""
         prog = Programa()
@@ -136,19 +111,14 @@ class Parser:
         return DefEspecialidad(nombre.valor, visible, inicio.linea, inicio.columna)
 
     def def_enfermedad(self) -> DefEnfermedad:
-        """
-        def_enfermedad ::= "ENFERMEDAD" IDENT [ CADENA ] "SINTOMAS" sintoma { "," sintoma }
-                           "ESPECIALISTA" IDENT [ "PREVALENCIA" valor ] "FIN"
-        """
+        """def_enfermedad ::= "ENFERMEDAD" IDENT [ CADENA ] "SINTOMAS" ... "FIN"."""
         inicio = self._esperar_clave("ENFERMEDAD")
         nombre = self._esperar(lx.IDENT, "un identificador (nombre de la enfermedad)")
         visible = self._avanzar().valor if self.actual.tipo == lx.CADENA else None
 
         self._esperar_clave("SINTOMAS")
         sintomas = []
-        # Tolerancia: "SINTOMAS" seguido directamente de "ESPECIALISTA" se acepta
-        # aquí con la lista vacía, para que el análisis semántico lo informe con
-        # un mensaje claro ("no tiene síntomas") en vez de un error de sintaxis.
+        # Lista vacía tolerada: el análisis semántico da un mensaje más claro ("no tiene síntomas")
         if self.actual.tipo != "ESPECIALISTA":
             sintomas.append(self.sintoma())
             while self.actual.tipo == lx.COMA:

@@ -1,7 +1,4 @@
-"""
-Módulo de Gestión de Pacientes.
-Aplica POO (herencia, encapsulamiento, objetos de valor) y Estructuras de Datos.
-"""
+"""Modelo de pacientes: Persona, Paciente y SignosVitales."""
 
 from __future__ import annotations
 
@@ -14,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from excepciones import (DatoPacienteInvalidoError, EdadInvalidaError, NombreInvalidoError,
                          SignoVitalInvalidoError)
 
-if TYPE_CHECKING:  # solo para anotaciones; evita importaciones circulares
+if TYPE_CHECKING:  # evita la importación circular con triaje.py
     from triaje import ExplicacionTriaje, NivelTriaje
 
 # Rangos válidos (mínimo, máximo), ambos inclusive
@@ -25,27 +22,22 @@ RANGO_TEMPERATURA = (30, 45)
 RANGO_FRECUENCIA_CARDIACA = (20, 250)
 RANGO_FRECUENCIA_RESPIRATORIA = (4, 60)
 
-# Temperatura (°C) a partir de la cual se considera fiebre
 UMBRAL_FIEBRE = 38.0
 
-# Conectores que se eliminan al normalizar un síntoma
 CONECTORES = {"de", "del", "la", "el", "a"}
 
 
 def validar_rango(nombre_campo: str, valor: float, rango: tuple) -> None:
-    """Lanza SignoVitalInvalidoError si el valor no está dentro del rango (mínimo, máximo)."""
+    """Lanza SignoVitalInvalidoError si el valor está fuera del rango."""
     minimo, maximo = rango
     if not minimo <= valor <= maximo:
         raise SignoVitalInvalidoError(nombre_campo, valor, rango)
 
 
 def normalizar_sintoma(texto: str) -> str:
-    """
-    Convierte un síntoma escrito libremente al formato de átomo de Prolog.
-    Ej.: "Dolor de Cabeza" -> "dolor_cabeza", "Pérdida de olfato" -> "perdida_olfato".
-    """
+    """Convierte un síntoma escrito libremente en átomo de Prolog ("Dolor de Cabeza" -> "dolor_cabeza")."""
     texto = texto.strip().lower()
-    # Quitar tildes: descomponer (NFD) y descartar las marcas diacríticas
+    # NFD separa la tilde de la letra; luego se descartan las marcas (categoría Mn)
     texto = "".join(
         c for c in unicodedata.normalize("NFD", texto)
         if unicodedata.category(c) != "Mn"
@@ -58,10 +50,7 @@ def normalizar_sintoma(texto: str) -> str:
 
 @dataclass(frozen=True)
 class SignosVitales:
-    """
-    Objeto de valor (Value Object): inmutable y siempre válido.
-    Para cambiar un signo se crea un objeto nuevo.
-    """
+    """Signos vitales: objeto de valor inmutable, validado al crearse."""
     saturacion: float
     presion_sistolica: float
     temperatura: float
@@ -92,7 +81,6 @@ class SignosVitales:
 class Persona:
     def __init__(self, id_persona: str, nombre: str, edad: int):
         self._id_persona = id_persona
-        # Las asignaciones pasan por los setters, que validan
         self.nombre = nombre
         self.edad = edad
 
@@ -144,18 +132,13 @@ class Paciente(Persona):
         super().__init__(id_persona, nombre, edad)
         self.seguro = seguro
         self._sintomas: list[str] = []
-        # Registro biométrico (None hasta llamar a registrar_signos)
         self.signos: SignosVitales | None = None
-        # Nivel de triaje calculado y especialidades de derivación
         self.triaje: NivelTriaje | None = None
         self.derivaciones: list[str] = []
-        # Historial: por qué se asignó el triaje y qué diagnósticos se mostraron
-        # (se guardan tal cual; al cargar el paciente NO se vuelve a consultar Prolog)
+        # Historial: se guarda lo que se mostró; al cargarlo no se vuelve a consultar Prolog
         self.explicacion_triaje: ExplicacionTriaje | None = None
         self.diagnosticos: list[dict] = []
-        # Momento del registro (sin microsegundos: se guarda en ISO 8601)
         self.fecha_registro: datetime = (fecha_registro or datetime.now()).replace(microsecond=0)
-        # Paciente generado con "Cargar datos de ejemplo"
         self.es_ejemplo = False
 
     def registrar_signos(
@@ -166,7 +149,6 @@ class Paciente(Persona):
         frecuencia_cardiaca: float,
         frecuencia_respiratoria: float,
     ):
-        # SignosVitales valida los rangos al construirse
         self.signos = SignosVitales(
             saturacion=saturacion_oxigeno,
             presion_sistolica=presion_sistolica,
@@ -177,20 +159,17 @@ class Paciente(Persona):
 
     @property
     def signos_vitales(self) -> dict[str, float]:
-        """Vista de solo lectura en forma de dict (compatibilidad con analitica.py y el puente)."""
+        """Signos como dict de solo lectura ({} si no hay)."""
         return self.signos.como_dict() if self.signos else {}
 
     @property
     def sintomas(self) -> tuple[str, ...]:
-        """Copia inmutable; los síntomas solo se agregan con agregar_sintoma()."""
+        """Copia inmutable; los síntomas se agregan con agregar_sintoma()."""
         return tuple(self._sintomas)
 
     @property
     def sintomas_efectivos(self) -> tuple[str, ...]:
-        """
-        Síntomas que se usan para el diagnóstico: si la temperatura indica fiebre
-        y no se escribió el síntoma, se agrega 'fiebre' automáticamente.
-        """
+        """Síntomas para el diagnóstico: agrega 'fiebre' si la temperatura la indica."""
         if self.signos and self.signos.tiene_fiebre and "fiebre" not in self._sintomas:
             return self.sintomas + ("fiebre",)
         return self.sintomas
@@ -201,17 +180,14 @@ class Paciente(Persona):
             self._sintomas.append(normalizado)
 
     def derivar(self, especialidades: list[str]):
-        """Guarda la lista de especialidades a las que se deriva al paciente."""
+        """Guarda las especialidades a las que se deriva al paciente."""
         self.derivaciones = list(especialidades)
 
     @property
     def diagnostico_principal(self) -> dict | None:
-        """El diagnóstico más probable que se mostró al evaluarlo (o None)."""
+        """El diagnóstico más probable que se mostró al evaluarlo, o None."""
         return self.diagnosticos[0] if self.diagnosticos else None
 
-    # ==========================================
-    # SERIALIZACIÓN (persistencia en JSON)
-    # ==========================================
     def a_dict(self) -> dict[str, Any]:
         """Representación con tipos de JSON (str, int, float, list, dict, None)."""
         exp = self.explicacion_triaje
@@ -236,14 +212,8 @@ class Paciente(Persona):
 
     @classmethod
     def desde_dict(cls, d: dict[str, Any]) -> Paciente:
-        """
-        Reconstruye un paciente guardado con a_dict(). Pasa por las mismas
-        validaciones que un registro nuevo (setters de nombre y edad,
-        SignosVitales, agregar_sintoma), así un JSON editado a mano con datos
-        imposibles se rechaza con DatoPacienteInvalidoError.
-        """
-        # Importación diferida: triaje.py importa este módulo
-        from triaje import ExplicacionTriaje, NivelTriaje
+        """Reconstruye un paciente de a_dict(), con las mismas validaciones que un registro nuevo."""
+        from triaje import ExplicacionTriaje, NivelTriaje  # diferido: triaje.py importa este módulo
 
         if not isinstance(d, dict):
             raise DatoPacienteInvalidoError("El registro del paciente no es un objeto JSON.")
@@ -303,7 +273,7 @@ class Paciente(Persona):
         return p
 
     def obtener_resumen(self) -> tuple:
-        """Retorna una tupla inmutable con el expediente resumido."""
+        """Expediente resumido como tupla inmutable."""
         return (self.id_persona, self.nombre, self.edad, self.sintomas)
 
     def __str__(self) -> str:

@@ -1,20 +1,8 @@
-"""
-Excepciones propias del sistema.
-
-Jerarquía:
-    DatoPacienteInvalidoError(ValueError)     # base de los datos de entrada
-      ├─ NombreInvalidoError
-      ├─ EdadInvalidaError
-      └─ SignoVitalInvalidoError
-    MotorInferenciaError(Exception)            # fallos al cargar o consultar Prolog
-
-DatoPacienteInvalidoError hereda de ValueError para que el código que ya
-captura ValueError siga funcionando.
-"""
+"""Excepciones propias del sistema."""
 
 
 class DatoPacienteInvalidoError(ValueError):
-    """Un dato del paciente no es válido."""
+    """Un dato del paciente no es válido (hereda de ValueError por compatibilidad)."""
 
 
 class NombreInvalidoError(DatoPacienteInvalidoError):
