@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 
+from matplotlib import rcParams
+
 # Figure + FigureCanvasTkAgg y no pyplot: pyplot abre ventanas sueltas y retiene las figuras
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.colors import to_hex, to_rgb
@@ -26,9 +28,15 @@ TAMANO_TITULO = 12
 TAMANO_EJES = 10
 TAMANO_MARCAS = 9
 
-COLOR_BARRAS = "#1565c0"
-COLOR_VULNERABLE = "#e65100"
-COLOR_TEXTO_SUAVE = "#555555"
+COLOR_BARRAS = "#0B5FD8"
+COLOR_VULNERABLE = "#E65100"
+COLOR_TEXTO_SUAVE = "#4A5568"
+COLOR_TEXTO = "#1B2433"
+COLOR_CUADRICULA = "#E3E8F0"
+
+# Segoe UI en Windows, con DejaVu Sans como respaldo en otras plataformas
+rcParams["font.family"] = "sans-serif"
+rcParams["font.sans-serif"] = ["Segoe UI", "DejaVu Sans"]
 
 
 def intensificar(color: str, saturacion: float = 1.25, luminosidad: float = 0.9) -> str:
@@ -55,12 +63,18 @@ def crear_figura() -> Figure:
     return Figure(figsize=(10, 6.5), dpi=100, layout="tight", facecolor="white")
 
 
-def _estilo_ejes(ax, titulo: str, xlabel: str = "", ylabel: str = "") -> None:
-    ax.set_title(titulo, fontsize=TAMANO_TITULO, fontweight="bold", pad=10)
-    ax.set_xlabel(xlabel, fontsize=TAMANO_EJES)
-    ax.set_ylabel(ylabel, fontsize=TAMANO_EJES)
-    ax.tick_params(labelsize=TAMANO_MARCAS)
+def _estilo_ejes(ax, titulo: str, xlabel: str = "", ylabel: str = "",
+                 eje_cuadricula: str = "y") -> None:
+    ax.set_title(titulo, fontsize=TAMANO_TITULO, fontweight="bold",
+                 color=COLOR_TEXTO, loc="left", pad=10)
+    ax.set_xlabel(xlabel, fontsize=TAMANO_EJES, color=COLOR_TEXTO_SUAVE)
+    ax.set_ylabel(ylabel, fontsize=TAMANO_EJES, color=COLOR_TEXTO_SUAVE)
+    ax.tick_params(labelsize=TAMANO_MARCAS, colors=COLOR_TEXTO_SUAVE)
+    ax.grid(axis=eje_cuadricula, color=COLOR_CUADRICULA, linewidth=0.8)
+    ax.set_axisbelow(True)
     ax.spines[["top", "right"]].set_visible(False)
+    for lado in ("left", "bottom"):
+        ax.spines[lado].set_color(COLOR_CUADRICULA)
 
 
 def _etiquetas(textos, ancho: int = 28) -> list[str]:
@@ -71,7 +85,8 @@ def _etiquetas(textos, ancho: int = 28) -> list[str]:
 def _barras_verticales(ax, datos: dict[str, int], colores, titulo: str, xlabel: str,
                        margen_superior: float = 0.15) -> None:
     barras = ax.bar(list(datos), list(datos.values()), color=colores, width=0.6)
-    ax.bar_label(barras, padding=3, fontsize=TAMANO_MARCAS, fontweight="bold")
+    ax.bar_label(barras, padding=3, fontsize=TAMANO_MARCAS, fontweight="bold",
+                 color=COLOR_TEXTO)
     _estilo_ejes(ax, titulo, xlabel, "Pacientes")
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
     ax.margins(y=margen_superior)  # deja lugar al número sobre la barra más alta
@@ -85,9 +100,9 @@ def _barras_horizontales(ax, datos: dict[str, int], titulo: str, xlabel: str) ->
         _estilo_ejes(ax, titulo)
         return
     barras = ax.barh(_etiquetas(datos), list(datos.values()), color=COLOR_BARRAS, height=0.6)
-    ax.bar_label(barras, padding=3, fontsize=TAMANO_MARCAS)
+    ax.bar_label(barras, padding=3, fontsize=TAMANO_MARCAS, color=COLOR_TEXTO)
     ax.invert_yaxis()
-    _estilo_ejes(ax, titulo, xlabel)
+    _estilo_ejes(ax, titulo, xlabel, eje_cuadricula="x")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax.margins(x=0.12)
 
@@ -128,15 +143,17 @@ class PestanaGraficos:
     def __init__(self, contenedor: ttk.Frame, obtener_datos: Callable[[], DatosGraficos]):
         self.obtener_datos = obtener_datos
 
-        barra = ttk.Frame(contenedor)
+        barra = ttk.Frame(contenedor, style="Pagina.TFrame")
         barra.pack(fill="x", padx=10, pady=(8, 0))
-        for texto, color, comando in [("Actualizar", "#1565c0", self.actualizar),
-                                      ("Guardar como PNG", "#2e7d32", self.guardar_png)]:
-            tk.Button(barra, text=texto, bg=color, fg="white", activebackground=color,
-                      activeforeground="white", font=("Arial", 10, "bold"), cursor="hand2",
+        for texto, color, color_activo, comando in [
+                ("Actualizar", "#0B5FD8", "#0A4FB3", self.actualizar),
+                ("Guardar como PNG", "#475569", "#334155", self.guardar_png)]:
+            tk.Button(barra, text=texto, bg=color, fg="white", activebackground=color_activo,
+                      activeforeground="white", font=("Segoe UI", 10, "bold"),
+                      relief="flat", bd=0, padx=10, pady=5, cursor="hand2",
                       command=comando).pack(side="left", padx=(0, 6))
         ttk.Label(barra, text="Se actualiza sola al registrar, derivar o eliminar pacientes",
-                  foreground=COLOR_TEXTO_SUAVE).pack(side="right")
+                  style="Pagina.TLabel", foreground=COLOR_TEXTO_SUAVE).pack(side="right")
 
         self.figura = crear_figura()
         self.canvas = FigureCanvasTkAgg(self.figura, master=contenedor)

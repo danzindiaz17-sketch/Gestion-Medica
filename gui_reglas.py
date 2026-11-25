@@ -7,6 +7,7 @@ import tkinter as tk
 from collections.abc import Callable
 from tkinter import messagebox, ttk
 
+import estilos
 from excepciones import MotorInferenciaError
 from lenguaje import ErrorCompilacion, ResultadoCompilacion, compilar
 from lenguaje import lexer as lx
@@ -18,14 +19,22 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RUTA_REGLAS = os.path.join(BASE_DIR, "reglas", "enfermedades.reglas")
 RUTA_GENERADO = os.path.join(BASE_DIR, "reglas", "reglas_generadas.pl")
 
-FUENTE = ("Consolas", 10)
+FUENTE = ("Consolas", 11)
 
 ESTILOS = {
-    "clave": {"foreground": "#0033b3", "font": ("Consolas", 10, "bold")},
-    "comentario": {"foreground": "#8c8c8c", "font": ("Consolas", 10, "italic")},
+    "clave": {"foreground": "#0033b3", "font": ("Consolas", 11, "bold")},
+    "comentario": {"foreground": "#8c8c8c", "font": ("Consolas", 11, "italic")},
     "numero": {"foreground": "#c2185b"},
     "cadena": {"foreground": "#067d17"},
     "invalido": {"foreground": "white", "background": "#d32f2f"},
+}
+
+# Color recibido por _estado() -> (texto, fondo claro de la insignia)
+COLORES_ESTADO = {
+    "#2e7d32": (estilos.VERDE_TEXTO, estilos.VERDE_FONDO),
+    "#c62828": (estilos.ROJO_TEXTO, estilos.ROJO_FONDO),
+    "#0052cc": (estilos.PRIMARIO, estilos.AZUL_FONDO),
+    "#6d4c41": (estilos.MARRON_TEXTO, estilos.MARRON_FONDO),
 }
 # El resaltado usa el lexer del compilador: colorea los mismos tokens que verá el compilador
 TAG_DE_TOKEN = {lx.COMENTARIO: "comentario", lx.ENTERO: "numero", lx.CADENA: "cadena", lx.ERROR: "invalido"}
@@ -51,23 +60,26 @@ class PestanaReglas:
         self.cargar_archivo()
 
     def _construir_barra(self):
-        barra = ttk.Frame(self.padre)
+        barra = ttk.Frame(self.padre, style="Pagina.TFrame")
         barra.pack(fill="x", padx=10, pady=(6, 3))
 
         botones = [
-            ("Compilar y cargar", "#2e7d32", self.compilar_y_cargar),
-            ("Guardar", "#0052cc", self.guardar),
-            ("Recargar archivo", "#6d4c41", self.recargar_archivo),
+            ("Compilar y cargar", estilos.PRIMARIO, estilos.PRIMARIO_ACTIVO, self.compilar_y_cargar),
+            ("Guardar", estilos.SECUNDARIO, estilos.SECUNDARIO_ACTIVO, self.guardar),
+            ("Recargar archivo", estilos.NEUTRO, estilos.NEUTRO_ACTIVO, self.recargar_archivo),
         ]
-        for texto, color, comando in botones:
-            tk.Button(barra, text=texto, bg=color, fg="white", activebackground=color,
-                      activeforeground="white", font=("Arial", 10, "bold"), cursor="hand2",
+        for texto, color, color_activo, comando in botones:
+            tk.Button(barra, text=texto, bg=color, fg="white", activebackground=color_activo,
+                      activeforeground="white", font=(estilos.FUENTE, 10, "bold"),
+                      relief="flat", bd=0, padx=10, pady=5, cursor="hand2",
                       command=comando).pack(side="left", padx=(0, 6))
 
-        self.lbl_estado = tk.Label(barra, text="", font=("Arial", 10, "bold"), anchor="w")
+        self.lbl_estado = tk.Label(barra, text="", font=(estilos.FUENTE, 10, "bold"),
+                                   anchor="w", padx=10, pady=3)
         self.lbl_estado.pack(side="left", padx=10)
 
-        self.lbl_archivo = ttk.Label(barra, text="", foreground="#555555")
+        self.lbl_archivo = ttk.Label(barra, text="", style="Pagina.TLabel",
+                                     foreground=estilos.TEXTO_SECUNDARIO)
         self.lbl_archivo.pack(side="right")
 
     def _construir_paneles(self):
@@ -75,8 +87,8 @@ class PestanaReglas:
         paneles.pack(fill="both", expand=True, padx=10, pady=(0, 6))
 
         marco_editor = ttk.LabelFrame(paneles, text="Editor — reglas/enfermedades.reglas")
-        self.numeros = tk.Canvas(marco_editor, width=38, bg="#f0f0f0", highlightthickness=0)
-        self.editor = tk.Text(marco_editor, height=13, font=FUENTE, wrap="none", undo=True,
+        self.numeros = tk.Canvas(marco_editor, width=40, bg=estilos.FONDO, highlightthickness=0)
+        self.editor = tk.Text(marco_editor, height=9, font=FUENTE, wrap="none", undo=True,
                               tabs=("1c",))
         scroll_y = ttk.Scrollbar(marco_editor, orient="vertical", command=self._desplazar)
         scroll_x = ttk.Scrollbar(marco_editor, orient="horizontal", command=self.editor.xview)
@@ -104,27 +116,30 @@ class PestanaReglas:
 
         marco_err = ttk.LabelFrame(abajo, text="Errores y advertencias (clic para ir a la línea)")
         columnas = ("Tipo", "Etapa", "Línea", "Mensaje")
-        self.tabla_errores = ttk.Treeview(marco_err, columns=columnas, show="headings", height=7)
+        self.tabla_errores = ttk.Treeview(marco_err, columns=columnas, show="headings", height=5)
         for col, ancho in zip(columnas, (80, 85, 50, 520)):
             self.tabla_errores.heading(col, text=col)
             self.tabla_errores.column(col, width=ancho, minwidth=40,
                                       anchor="w" if col == "Mensaje" else "center",
                                       stretch=col == "Mensaje")
-        self.tabla_errores.tag_configure("error", foreground="#c62828")
-        self.tabla_errores.tag_configure("advertencia", foreground="#ef6c00")
+        self.tabla_errores.tag_configure("error", foreground=estilos.ROJO_TEXTO,
+                                         background=estilos.ROJO_FONDO)
+        self.tabla_errores.tag_configure("advertencia", foreground=estilos.AMBAR_TEXTO,
+                                         background=estilos.AMBAR_FONDO)
         self.tabla_errores.bind("<<TreeviewSelect>>", self._ir_a_error)
         scroll_err = ttk.Scrollbar(marco_err, orient="vertical", command=self.tabla_errores.yview)
         self.tabla_errores.configure(yscrollcommand=scroll_err.set)
-        self.lbl_detalle = ttk.Label(marco_err, text="", foreground="#333333", wraplength=700,
-                                     justify="left")
+        self.lbl_detalle = ttk.Label(marco_err, text="", foreground=estilos.TEXTO,
+                                     wraplength=700, justify="left")
         self.lbl_detalle.pack(side="bottom", fill="x", padx=4, pady=(2, 2))
         scroll_err.pack(side="right", fill="y")
         self.tabla_errores.pack(fill="both", expand=True)
         abajo.add(marco_err, weight=3)
 
         marco_pl = ttk.LabelFrame(abajo, text="Código Prolog generado")
-        self.txt_prolog = tk.Text(marco_pl, height=7, width=40, font=("Consolas", 9), wrap="none",
-                                  state="disabled", bg="#fafafa")
+        self.txt_prolog = tk.Text(marco_pl, height=6, width=40, font=("Consolas", 9), wrap="none",
+                                  state="disabled", bg="#F8FAFD", fg=estilos.TEXTO,
+                                  relief="flat", bd=0)
         scroll_pl = ttk.Scrollbar(marco_pl, orient="vertical", command=self.txt_prolog.yview)
         self.txt_prolog.configure(yscrollcommand=scroll_pl.set)
         scroll_pl.pack(side="right", fill="y")
@@ -155,8 +170,8 @@ class PestanaReglas:
             if info is None:
                 break
             linea = indice.split(".")[0]
-            self.numeros.create_text(34, info[1], anchor="ne", text=linea,
-                                     font=FUENTE, fill="#888888")
+            self.numeros.create_text(36, info[1], anchor="ne", text=linea,
+                                     font=FUENTE, fill=estilos.TEXTO_DESACTIVADO)
             indice = self.editor.index(f"{indice}+1line")
             if indice.split(".")[0] == linea:
                 break
@@ -229,7 +244,9 @@ class PestanaReglas:
         self._estado("Archivo recargado (pulsa Compilar para aplicarlo)", "#6d4c41")
 
     def _estado(self, texto: str, color: str):
-        self.lbl_estado.config(text=texto, fg=color)
+        """Muestra el estado como insignia; conserva la firma (texto, color)."""
+        color_texto, color_fondo = COLORES_ESTADO.get(color, (color, estilos.FONDO))
+        self.lbl_estado.config(text=texto, fg=color_texto, bg=color_fondo)
 
     def compilar_y_cargar(self) -> ResultadoCompilacion:
         """Compila el editor y, si no hay errores, reemplaza las reglas del usuario en el motor."""
@@ -265,6 +282,9 @@ class PestanaReglas:
             item = self.tabla_errores.insert("", "end", values=(tipo, e.etapa, e.linea, e.mensaje),
                                              tags=(tag,))
             self._errores_por_item[item] = e
+        if resultado.ok and not resultado.advertencias:
+            self.lbl_detalle.config(text="Sin errores ni advertencias.",
+                                    foreground=estilos.VERDE_TEXTO)
 
     def _mostrar_prolog(self, resultado: ResultadoCompilacion):
         self.txt_prolog.config(state="normal")
