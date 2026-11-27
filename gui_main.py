@@ -37,6 +37,55 @@ def formatear_nombre(texto: str, nombres: dict[str, str] | None = None) -> str:
     return texto.replace("_", " ").strip().capitalize()
 
 
+class ContenedorChips(tk.Frame):
+    """Chips que se acomodan en filas según el ancho disponible y fijan su altura."""
+
+    SEPARACION = 6
+
+    def __init__(self, padre, fondo: str, chips: list[tuple[str, str, str]], **kwargs):
+        super().__init__(padre, bg=fondo, **kwargs)
+        self._ancho_previo = -1
+        self._reintentos = 0
+        self.chips = []
+        for contenido, color_texto, color_fondo in chips:
+            self.chips.append(
+                tk.Label(self, text=contenido, bg=color_fondo, fg=color_texto,
+                         font=(estilos.FUENTE, 9), padx=10, pady=4)
+            )
+        self.bind("<Configure>", self._reacomodar)
+        self.after_idle(self._reacomodar)
+
+    def _reacomodar(self, evento=None):
+        """Coloca los chips en filas y ajusta la altura a las filas usadas."""
+        ancho = evento.width if evento is not None else self.winfo_width()
+        if ancho <= 1:
+            # Todavía no hay geometría: se reintenta un par de veces, sin bucles
+            if self._reintentos < 2 and self.winfo_exists():
+                self._reintentos += 1
+                self.after_idle(self._reacomodar)
+            return
+        self._reintentos = 0
+        if ancho == self._ancho_previo:
+            return
+        self._ancho_previo = ancho
+
+        x = y = 0
+        alto_fila = 0
+        for chip in self.chips:
+            ancho_chip = chip.winfo_reqwidth()
+            if x and x + ancho_chip > ancho:
+                x = 0
+                y += alto_fila + self.SEPARACION
+                alto_fila = 0
+            chip.place(x=x, y=y)
+            x += ancho_chip + self.SEPARACION
+            alto_fila = max(alto_fila, chip.winfo_reqheight())
+
+        alto = y + alto_fila
+        if int(self.cget("height")) != alto:
+            self.configure(height=alto)
+
+
 class MediLogicGUI:
     def __init__(self, root, protocolo_triaje: ProtocoloTriaje | None = None,
                  repositorio: RepositorioPacientes | None = None):
@@ -213,20 +262,27 @@ class MediLogicGUI:
         columna_der.columnconfigure(0, weight=1)
         columna_der.rowconfigure(1, weight=1)
 
+        # Columna izquierda en grid: el espacio sobrante separa las tarjetas
+        # (no las estira) y el botón queda pegado al borde inferior.
+        columna_izq.columnconfigure(0, weight=1)
+        for fila in (0, 1, 2):
+            columna_izq.rowconfigure(fila, weight=1)
+        columna_izq.rowconfigure(3, weight=0)
+
         frame_datos = ttk.LabelFrame(columna_izq, text="Datos del paciente")
-        frame_datos.pack(fill="x")
+        frame_datos.grid(row=0, column=0, sticky="new")
         frame_datos.columnconfigure(1, weight=1)
 
-        ttk.Label(frame_datos, text="Nombre:").grid(row=0, column=0, padx=(2, 6), pady=3, sticky="e")
+        ttk.Label(frame_datos, text="Nombre:").grid(row=0, column=0, padx=(2, 6), pady=4, sticky="e")
         self.ent_nombre = ttk.Entry(frame_datos, width=26)
-        self.ent_nombre.grid(row=0, column=1, padx=(0, 12), pady=3, sticky="ew")
+        self.ent_nombre.grid(row=0, column=1, padx=(0, 12), pady=4, ipady=5, sticky="ew")
 
-        ttk.Label(frame_datos, text="Edad:").grid(row=0, column=2, padx=(2, 6), pady=3, sticky="e")
+        ttk.Label(frame_datos, text="Edad:").grid(row=0, column=2, padx=(2, 6), pady=4, sticky="e")
         self.ent_edad = ttk.Entry(frame_datos, width=8)
-        self.ent_edad.grid(row=0, column=3, padx=(0, 4), pady=3, sticky="w")
+        self.ent_edad.grid(row=0, column=3, padx=(0, 4), pady=4, ipady=5, sticky="w")
 
         frame_vitales = ttk.LabelFrame(columna_izq, text="Constantes vitales")
-        frame_vitales.pack(fill="x", pady=(8, 0))
+        frame_vitales.grid(row=1, column=0, sticky="new", pady=(8, 0))
 
         campos = [
             ("Sat. O2 (%)", "ent_sat"),
@@ -238,20 +294,21 @@ class MediLogicGUI:
         for i, (texto, atributo) in enumerate(campos):
             fila, col = divmod(i, 2)
             ttk.Label(frame_vitales, text=texto).grid(row=fila, column=col * 2,
-                                                      padx=(2, 6), pady=2, sticky="e")
+                                                      padx=(2, 6), pady=3, sticky="e")
             entrada = ttk.Entry(frame_vitales, width=10)
-            entrada.grid(row=fila, column=col * 2 + 1, padx=(0, 14), pady=2, sticky="w")
+            entrada.grid(row=fila, column=col * 2 + 1, padx=(0, 14), pady=3,
+                         ipady=5, sticky="w")
             setattr(self, atributo, entrada)
 
         frame_sintomas = ttk.LabelFrame(columna_izq, text="Síntomas")
-        frame_sintomas.pack(fill="x", pady=(8, 0))
+        frame_sintomas.grid(row=2, column=0, sticky="new", pady=(8, 0))
 
         ttk.Label(frame_sintomas, text="Separados por coma. Ejemplo: tos, dolor de cabeza, mareo",
                   style="Ayuda.TLabel").pack(anchor="w", padx=2)
         ttk.Label(frame_sintomas, text="La fiebre se detecta sola con la temperatura registrada.",
                   style="Ayuda.TLabel").pack(anchor="w", padx=2)
         self.ent_sintomas = ttk.Entry(frame_sintomas)
-        self.ent_sintomas.pack(fill="x", padx=2, pady=(4, 2))
+        self.ent_sintomas.pack(fill="x", padx=2, ipady=5, pady=(6, 4))
 
         btn_analizar = tk.Button(columna_izq, text="Evaluar en Prolog & Guardar Paciente",
                                  bg=estilos.PRIMARIO, fg="white",
@@ -259,7 +316,7 @@ class MediLogicGUI:
                                  font=(estilos.FUENTE, 11, "bold"), relief="flat", bd=0,
                                  padx=10, pady=8, cursor="hand2",
                                  command=self.procesar_paciente)
-        btn_analizar.pack(fill="x", pady=(10, 0))
+        btn_analizar.grid(row=3, column=0, sticky="sew", pady=(10, 0))
 
         self.frame_derivacion = ttk.LabelFrame(columna_der, text="Derivar a especialidad")
         self.frame_derivacion.grid(row=0, column=0, sticky="ew")
@@ -305,15 +362,11 @@ class MediLogicGUI:
                                       bg=estilos.TARJETA, fg=estilos.TEXTO,
                                       relief="flat", bd=0, padx=10, pady=8,
                                       highlightthickness=0, spacing1=1, spacing3=2)
-        for nivel in NivelTriaje:
-            self.txt_resultados.tag_configure(
-                nivel.value,
-                background=nivel.color,
-                foreground="black" if nivel is NivelTriaje.AMARILLA else "white",
-                font=(estilos.FUENTE, 14, "bold"),
-                spacing1=8, spacing3=8,
-                justify="center",
-            )
+        # Widgets (franja y barras) incrustados en el Text; se destruyen al repintar
+        self._widgets_resultado: list[tk.Widget] = []
+        self._franja: tuple[tk.Canvas, NivelTriaje] | None = None
+        self._franja_ancho = 0
+        self.txt_resultados.bind("<Configure>", self._dibujar_franja_triaje)
         self.txt_resultados.tag_configure("id", font=estilos.FUENTE_AYUDA,
                                           foreground=estilos.TEXTO_SECUNDARIO)
         self.txt_resultados.tag_configure("motivo", font=estilos.FUENTE_DATOS,
@@ -331,6 +384,91 @@ class MediLogicGUI:
         self.txt_resultados.configure(yscrollcommand=scrollbar_res.set)
         self.txt_resultados.pack(side="left", fill="both", expand=True, padx=5, pady=5)
         scrollbar_res.pack(side="right", fill="y")
+
+    # --- Piezas visuales incrustadas en el cuadro de resultados ---
+
+    @staticmethod
+    def _rectangulo_redondeado(lienzo: tk.Canvas, x1, y1, x2, y2, radio: float, **opciones):
+        """Rectángulo de esquinas redondeadas dibujado con un polígono suavizado."""
+        puntos = (
+            x1 + radio, y1, x2 - radio, y1, x2, y1, x2, y1 + radio,
+            x2, y2 - radio, x2, y2, x2 - radio, y2, x1 + radio, y2,
+            x1, y2, x1, y2 - radio, x1, y1 + radio, x1, y1,
+        )
+        return lienzo.create_polygon(puntos, smooth=True, **opciones)
+
+    def _barra_porcentaje(self, padre, porcentaje: int, ancho: int = 160,
+                          alto: int = 10, fondo: str = estilos.TARJETA) -> tk.Canvas:
+        """Barra con el relleno proporcional al porcentaje."""
+        lienzo = tk.Canvas(padre, width=ancho, height=alto, bg=fondo,
+                           highlightthickness=0, bd=0)
+        self._rectangulo_redondeado(lienzo, 0, 0, ancho, alto, alto / 2,
+                                    fill=estilos.PISTA_BARRA, outline=estilos.PISTA_BARRA)
+        proporcion = max(0, min(100, int(porcentaje)))
+        relleno = max(alto, round(ancho * proporcion / 100))
+        self._rectangulo_redondeado(lienzo, 0, 0, relleno, alto, alto / 2,
+                                    fill=estilos.RELLENO_BARRA, outline=estilos.RELLENO_BARRA)
+        return lienzo
+
+    def _dibujar_franja_triaje(self, _evento=None):
+        """(Re)dibuja la franja al ancho actual del cuadro de resultados."""
+        if self._franja is None:
+            return
+        lienzo, nivel = self._franja
+        ancho = max(self.txt_resultados.winfo_width() - 24, 120)
+        if self._franja_ancho != ancho:
+            self._franja_ancho = ancho
+            lienzo.configure(width=ancho)
+        alto = 40
+        lienzo.delete("all")
+        self._rectangulo_redondeado(lienzo, 0, 0, ancho, alto, 10,
+                                    fill=nivel.color, outline=nivel.color)
+        color = estilos.FRANJA_TEXTO[nivel]
+        lienzo.create_oval(16, alto / 2 - 5, 26, alto / 2 + 5, fill=color, outline=color)
+        lienzo.create_text(38, alto / 2, text=nivel.value.upper(), anchor="w",
+                           fill=color, font=(estilos.FUENTE, 12, "bold"))
+
+    def _insertar_franja_triaje(self, nivel: NivelTriaje):
+        """Incrusta en el Text la franja del nivel de triaje."""
+        lienzo = tk.Canvas(self.txt_resultados, height=40, width=200,
+                           bg=estilos.TARJETA, highlightthickness=0, bd=0)
+        self.txt_resultados.window_create(tk.END, window=lienzo, padx=6, pady=6)
+        self.txt_resultados.insert(tk.END, "\n")
+        self._widgets_resultado.append(lienzo)
+        self._franja = (lienzo, nivel)
+        self._franja_ancho = 0
+        self._dibujar_franja_triaje()
+
+    def _insertar_diagnostico(self, d: dict):
+        """Incrusta un diagnóstico: nombre, barra con porcentaje y derivación."""
+        fila = tk.Frame(self.txt_resultados, bg=estilos.TARJETA)
+        tk.Label(fila, text=formatear_nombre(d["enfermedad"]), bg=estilos.TARJETA,
+                 fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold"),
+                 anchor="w").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        barra = self._barra_porcentaje(fila, d["porcentaje"])
+        barra.grid(row=0, column=1, sticky="w", padx=(0, 8))
+        self._widgets_resultado.append(barra)
+        tk.Label(fila, text=f"{d['porcentaje']} %", bg=estilos.TARJETA,
+                 fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold"),
+                 anchor="w").grid(row=0, column=2, sticky="w")
+        tk.Label(fila, text=f"Derivar a: {formatear_nombre(d['especialidad'])}",
+                 bg=estilos.TARJETA, fg=estilos.TEXTO_SECUNDARIO,
+                 font=estilos.FUENTE_AYUDA, anchor="w").grid(
+                     row=1, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.txt_resultados.window_create(tk.END, window=fila, padx=10, pady=3)
+        self.txt_resultados.insert(tk.END, "\n")
+        self._widgets_resultado.append(fila)
+
+    def _limpiar_widgets_resultado(self):
+        """Destruye la franja y las barras incrustadas antes de cada repintado."""
+        for widget in self._widgets_resultado:
+            try:
+                widget.destroy()
+            except tk.TclError:
+                pass  # ya se destruyó junto con el Text
+        self._widgets_resultado = []
+        self._franja = None
+        self._franja_ancho = 0
 
     def construir_radios_especialidad(self, columnas: int = 4):
         """(Re)crea un botón de radio por cada especialidad de self.especialidades."""
@@ -460,6 +598,7 @@ class MediLogicGUI:
         self.habilitar_derivacion(False)
         self.establecer_estado_boton(self.btn_por_que, False)
         self.txt_resultados.config(state="normal")
+        self._limpiar_widgets_resultado()
         self.txt_resultados.delete(1.0, tk.END)
         self.txt_resultados.config(state="disabled")
 
@@ -468,14 +607,13 @@ class MediLogicGUI:
                                 especialidad_automatica: str | None = None):
         """Resumen con franja de triaje, sus motivos y los diagnósticos con su porcentaje."""
         self.txt_resultados.config(state="normal")
+        self._limpiar_widgets_resultado()
         self.txt_resultados.delete(1.0, tk.END)
 
         nivel = explicacion_triaje.nivel
         self.txt_resultados.insert(
             tk.END, f"REPORTE MÉDICO · {paciente.obtener_identificacion()}\n", ("id",))
-        # Tag en tupla: como cadena, Tk separaría "Urgencia Roja" en dos tags
-        self.txt_resultados.insert(tk.END, f"  {nivel.value}  ", (nivel.value,))
-        self.txt_resultados.insert(tk.END, "\n")
+        self._insertar_franja_triaje(nivel)
 
         motivos = list(explicacion_triaje.motivos)
         if explicacion_triaje.ajuste_edad:
@@ -510,15 +648,7 @@ class MediLogicGUI:
             self.txt_resultados.insert(
                 tk.END, "\nde mayor a menor probabilidad\n", ("nota",))
             for d in diagnosticos:
-                self.txt_resultados.insert(
-                    tk.END,
-                    f"• {formatear_nombre(d['enfermedad'])} — {d['porcentaje']} %",
-                    ("diagnostico",))
-                self.txt_resultados.insert(
-                    tk.END,
-                    f"\n   derivar a: {formatear_nombre(d['especialidad'])}",
-                    ("nota",))
-                self.txt_resultados.insert(tk.END, "\n")
+                self._insertar_diagnostico(d)
 
         if especialidad_automatica:
             self.txt_resultados.insert(
@@ -679,70 +809,268 @@ class MediLogicGUI:
                   f"importancia: {exp['puntos']} ÷ {exp['total']} = {exacto:.1f} %.\n\n")
         return t
 
-    def mostrar_por_que(self):
-        """Abre una ventana con la justificación clínica del último análisis."""
-        if self.explicacion_actual is None:
-            messagebox.showwarning("Sin evaluación", "Primero evalúa un paciente en Prolog.")
-            return
+    # --- Piezas de la ventana «¿Por qué?» ---
 
-        ventana = tk.Toplevel(self.root)
-        ventana.title("¿Por qué? — Justificación del análisis")
-        ventana.geometry("800x600")
-        ventana.minsize(640, 420)
-        ventana.configure(bg=estilos.FONDO)
-        ventana.transient(self.root)
-
-        tk.Label(ventana, text="¿Por qué? — Justificación clínica",
-                 font=estilos.FUENTE_TITULO, bg=estilos.TARJETA, fg=estilos.TEXTO,
-                 anchor="w", padx=14, pady=10).pack(fill="x")
-
-        cuerpo = tk.Frame(ventana, bg=estilos.FONDO)
-        cuerpo.pack(fill="both", expand=True, padx=14, pady=10)
-        marco = tk.Frame(cuerpo, bg=estilos.TARJETA, highlightthickness=1,
+    def _tarjeta_por_que(self, padre, titulo: str, separacion: int = 10) -> tk.Frame:
+        """Tarjeta blanca con título pequeño en mayúsculas; devuelve su interior."""
+        marco = tk.Frame(padre, bg=estilos.TARJETA, highlightthickness=1,
                          highlightbackground=estilos.BORDE)
-        marco.pack(fill="both", expand=True)
+        marco.pack(fill="x", pady=(0, separacion))
+        interior = tk.Frame(marco, bg=estilos.TARJETA)
+        interior.pack(fill="both", expand=True, padx=14, pady=12)
+        tk.Label(interior, text=titulo.upper(), bg=estilos.TARJETA,
+                 fg=estilos.TEXTO_SECUNDARIO, font=(estilos.FUENTE, 9, "bold"),
+                 anchor="w").pack(fill="x", pady=(0, 8))
+        # Cuerpo aparte: la tarjeta 1 usa grid y la 2 usa pack
+        cuerpo = tk.Frame(interior, bg=estilos.TARJETA)
+        cuerpo.pack(fill="both", expand=True)
+        return cuerpo
 
-        texto = tk.Text(marco, font=estilos.FUENTE_DATOS, wrap="word", bg=estilos.TARJETA,
-                        fg=estilos.TEXTO, relief="flat", bd=0, padx=14, pady=12,
-                        highlightthickness=0, spacing1=1, spacing3=2)
-        scrollbar = ttk.Scrollbar(marco, orient="vertical", command=texto.yview)
-        texto.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        texto.pack(side="left", fill="both", expand=True)
+    @staticmethod
+    def _insignia_nivel(padre, nivel: NivelTriaje) -> tk.Label:
+        """Insignia sólida con el color del nivel de triaje."""
+        return tk.Label(padre, text=nivel.value, bg=nivel.color,
+                        fg=estilos.FRANJA_TEXTO[nivel],
+                        font=(estilos.FUENTE, 9, "bold"), padx=12, pady=4)
 
-        texto.tag_configure("seccion", font=estilos.FUENTE_SECCION,
-                            foreground=estilos.PRIMARIO, spacing1=10, spacing3=4)
-        texto.tag_configure("tecnico_titulo", font=(estilos.FUENTE, 10, "bold"),
-                            foreground=estilos.TEXTO, spacing1=14, spacing3=4)
-        texto.tag_configure("tecnico", font=estilos.FUENTE_MONO_PEQUENA,
-                            foreground=estilos.TEXTO_SECUNDARIO)
+    @staticmethod
+    def _fila_por_que(padre, fila: int, etiqueta: str) -> tk.Frame:
+        """Etiqueta a la izquierda y devuelve la celda de la derecha."""
+        tk.Label(padre, text=etiqueta, bg=estilos.TARJETA, fg=estilos.TEXTO_SECUNDARIO,
+                 font=estilos.FUENTE_ETIQUETA, anchor="nw").grid(
+                     row=fila, column=0, sticky="nw", padx=(0, 16), pady=3)
+        celda = tk.Frame(padre, bg=estilos.TARJETA)
+        celda.grid(row=fila, column=1, sticky="ew", pady=3)
+        return celda
 
-        texto.insert("1.0", self.texto_por_que_clinico())
-        for titulo in ("1. NIVEL DE URGENCIA", "2. POSIBLES DIAGNÓSTICOS"):
-            pos = texto.search(titulo, "1.0", stopindex="end")
-            if pos:
-                texto.tag_add("seccion", pos, f"{pos} lineend")
-        texto.config(state="disabled")
+    @staticmethod
+    def _texto_en_celda(celda: tk.Frame, texto: str) -> tk.Label:
+        """Texto que se ajusta al ancho disponible de la celda."""
+        lbl = tk.Label(celda, text=texto, bg=estilos.TARJETA, fg=estilos.TEXTO,
+                       font=estilos.FUENTE_ETIQUETA, anchor="w", justify="left",
+                       wraplength=520)
+        lbl.pack(fill="x")
+        celda.bind("<Configure>",
+                   lambda e: lbl.config(wraplength=max(e.width - 4, 200)))
+        return lbl
 
-        barra = tk.Frame(ventana, bg=estilos.FONDO)
-        barra.pack(fill="x", padx=14, pady=(0, 12))
+    def _fila_chips(self, padre, fondo: str, etiqueta: str,
+                    chips: list[tuple[str, str, str]]) -> ContenedorChips:
+        """Etiqueta y chips que se acomodan en filas según el ancho disponible."""
+        tk.Label(padre, text=etiqueta, bg=fondo, fg=estilos.TEXTO_SECUNDARIO,
+                 font=(estilos.FUENTE, 9, "bold"), anchor="w").pack(
+                     fill="x", pady=(8, 2))
+        contenedor = ContenedorChips(padre, fondo, chips)
+        contenedor.pack(fill="x")
+        return contenedor
 
-        detalle_visible = {"valor": False}
+    def _detalle_diagnostico(self, padre, d: dict, exp: dict):
+        """Sub-recuerdo con el desglose de un diagnóstico."""
+        marco = tk.Frame(padre, bg=estilos.SUAVE, highlightthickness=1,
+                         highlightbackground=estilos.BORDE)
+        marco.pack(fill="x", pady=(0, 8))
+        interior = tk.Frame(marco, bg=estilos.SUAVE)
+        interior.pack(fill="both", expand=True, padx=12, pady=10)
+
+        cabecera = tk.Frame(interior, bg=estilos.SUAVE)
+        cabecera.pack(fill="x")
+        tk.Label(cabecera, text=formatear_nombre(d["enfermedad"]), bg=estilos.SUAVE,
+                 fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold"),
+                 anchor="w").pack(side="left")
+        self._barra_porcentaje(cabecera, d["porcentaje"], ancho=200,
+                               fondo=estilos.SUAVE).pack(side="left", padx=(12, 8))
+        tk.Label(cabecera, text=f"{d['porcentaje']} %", bg=estilos.SUAVE,
+                 fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold")).pack(side="left")
+
+        prevalencia = TEXTO_PREVALENCIA.get(d["prevalencia"], str(d["prevalencia"]))
+        tk.Label(interior,
+                 text=(f"Frecuencia en la población: {prevalencia} · "
+                       f"Derivar a: {formatear_nombre(d['especialidad'])}"),
+                 bg=estilos.SUAVE, fg=estilos.TEXTO_SECUNDARIO,
+                 font=estilos.FUENTE_AYUDA, anchor="w").pack(fill="x", pady=(4, 0))
+
+        if not exp:
+            return
+        if exp["presentes"]:
+            self._fila_chips(
+                interior, estilos.SUAVE, "Síntomas que coinciden",
+                [(f"{formatear_nombre(s)} (importancia {p})", estilos.VERDE_TEXTO,
+                  estilos.VERDE_FONDO) for s, p in exp["presentes"]])
+        if exp["ausentes"]:
+            self._fila_chips(
+                interior, estilos.SUAVE, "Síntomas que faltan",
+                [(f"{formatear_nombre(s)} ({p})", estilos.GRIS_CHIP_TEXTO,
+                  estilos.GRIS_CHIP_FONDO) for s, p in exp["ausentes"]])
+        exacto = 100 * exp["puntos"] / exp["total"]
+        tk.Label(interior,
+                 text=(f"Cómo se calcula: el paciente cumple {exp['puntos']} de "
+                       f"{exp['total']} puntos de importancia: {exp['puntos']} ÷ "
+                       f"{exp['total']} = {exacto:.1f} → {d['porcentaje']} %"),
+                 bg=estilos.SUAVE, fg=estilos.TEXTO_SECUNDARIO,
+                 font=estilos.FUENTE_AYUDA, anchor="w", justify="left",
+                 wraplength=560).pack(fill="x", pady=(8, 0))
+
+    @staticmethod
+    def _area_desplazable(padre) -> tuple[tk.Canvas, tk.Frame]:
+        """Lienzo con barra vertical; devuelve el lienzo y el marco de contenido."""
+        lienzo = tk.Canvas(padre, bg=estilos.FONDO, highlightthickness=0, bd=0)
+        scroll = ttk.Scrollbar(padre, orient="vertical", command=lienzo.yview)
+        lienzo.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        lienzo.pack(side="left", fill="both", expand=True)
+
+        contenido = tk.Frame(lienzo, bg=estilos.FONDO)
+        ventana_id = lienzo.create_window((0, 0), window=contenido, anchor="nw")
+        contenido.bind("<Configure>",
+                       lambda _e: lienzo.configure(scrollregion=lienzo.bbox("all")))
+        lienzo.bind("<Configure>",
+                    lambda e: lienzo.itemconfigure(ventana_id, width=e.width))
+        return lienzo, contenido
+
+    @staticmethod
+    def _conectar_rueda(ventana: tk.Toplevel, lienzo: tk.Canvas):
+        """Rueda del mouse sobre el lienzo solo mientras el cursor está en la ventana."""
+        def desplazar(evento):
+            lienzo.yview_scroll(-1 if evento.delta > 0 else 1, "units")
+
+        def al_entrar(_evento):
+            lienzo.bind_all("<MouseWheel>", desplazar)
+
+        def al_salir(evento):
+            # Ignora el paso del cursor a un widget hijo (sigue dentro de la ventana)
+            dentro = (0 <= evento.x_root - ventana.winfo_rootx() < ventana.winfo_width()
+                      and 0 <= evento.y_root - ventana.winfo_rooty() < ventana.winfo_height())
+            if not dentro:
+                lienzo.unbind_all("<MouseWheel>")
+
+        ventana.bind("<Enter>", al_entrar)
+        ventana.bind("<Leave>", al_salir)
+        ventana.bind("<Destroy>", lambda _e: lienzo.unbind_all("<MouseWheel>"))
+
+    def construir_por_que_visual(self, ventana: tk.Toplevel):
+        """Justificación clínica del último análisis en tarjetas desplazables."""
+        datos = self.explicacion_actual
+        paciente: Paciente = datos["paciente"]
+        exp_triaje: ExplicacionTriaje = datos["triaje"]
+        umbral = self.motor.umbral_diagnostico()
+
+        # El pie se reserva primero (side="bottom") para que nunca se corte
+        pie = tk.Frame(ventana, bg=estilos.FONDO)
+        pie.pack(side="bottom", fill="x")
+
+        estilos.crear_cabecera_ventana(ventana, f"¿Por qué? — {paciente.nombre}",
+                                       f"ID: {paciente.id_persona}")
+
+        contenedor = tk.Frame(ventana, bg=estilos.FONDO)
+        contenedor.pack(fill="both", expand=True, padx=14, pady=10)
+        lienzo, contenido = self._area_desplazable(contenedor)
+        self._conectar_rueda(ventana, lienzo)
+
+        # Tarjeta 1: nivel de urgencia
+        tarjeta = self._tarjeta_por_que(contenido, "Nivel de urgencia")
+        tarjeta.columnconfigure(1, weight=1)
+
+        fila = 0
+        if exp_triaje.ajuste_edad is None:
+            # Sin ajuste por edad el resultado ya es el nivel final: una sola insignia
+            self._insignia_nivel(self._fila_por_que(tarjeta, fila, "Nivel de urgencia"),
+                                 exp_triaje.nivel).pack(anchor="w")
+            fila += 1
+        else:
+            self._insignia_nivel(
+                self._fila_por_que(tarjeta, fila, "Nivel por constantes vitales"),
+                exp_triaje.nivel_base).pack(anchor="w")
+            fila += 1
+            self._texto_en_celda(self._fila_por_que(tarjeta, fila, "Ajuste por edad"),
+                                 exp_triaje.ajuste_edad)
+            fila += 1
+            self._insignia_nivel(self._fila_por_que(tarjeta, fila, "Nivel final"),
+                                 exp_triaje.nivel).pack(anchor="w")
+            fila += 1
+
+        signos = paciente.signos
+        if signos:
+            constantes = (f"Sat {signos.saturacion:g} % · "
+                          f"PA {signos.presion_sistolica:g} mmHg · "
+                          f"T {signos.temperatura:g} °C · "
+                          f"FC {signos.frecuencia_cardiaca:g} lpm · "
+                          f"FR {signos.frecuencia_respiratoria:g} rpm")
+        else:
+            constantes = "sin constantes registradas"
+        self._texto_en_celda(
+            self._fila_por_que(tarjeta, fila, "Constantes vitales registradas"), constantes)
+        fila += 1
+
+        criterios = ("; ".join(exp_triaje.motivos) if exp_triaje.motivos
+                     else "ninguno: todas las constantes están en rangos normales")
+        self._texto_en_celda(self._fila_por_que(tarjeta, fila, "Criterios cumplidos"), criterios)
+        fila += 1
+
+        if exp_triaje.ajuste_edad is None:
+            self._texto_en_celda(self._fila_por_que(tarjeta, fila, "Ajuste por edad"),
+                                 "no aplica")
+            fila += 1
+
+        # Tarjeta 2: posibles diagnósticos
+        tarjeta = self._tarjeta_por_que(contenido, "Posibles diagnósticos")
+        tk.Label(tarjeta,
+                 text=("Solo se muestran las enfermedades en las que el paciente reúne al menos "
+                       f"el {umbral} % de los puntos de importancia. Si dos enfermedades "
+                       "empatan, se muestra primero la más frecuente en la población."),
+                 bg=estilos.TARJETA, fg=estilos.TEXTO, font=estilos.FUENTE_ETIQUETA,
+                 anchor="w", justify="left", wraplength=600).pack(fill="x")
+
+        if "fiebre" in paciente.sintomas_efectivos and "fiebre" not in paciente.sintomas:
+            tk.Label(tarjeta,
+                     text=("La fiebre se añadió automáticamente por la temperatura "
+                           "registrada (≥ 38 °C)."),
+                     bg=estilos.TARJETA, fg=estilos.TEXTO_SECUNDARIO,
+                     font=estilos.FUENTE_AYUDA, anchor="w", justify="left",
+                     wraplength=600).pack(fill="x", pady=(6, 0))
+        if datos["desconocidos"]:
+            tk.Label(tarjeta,
+                     text=("Los síntomas no reconocidos no suman puntos: "
+                           + ", ".join(formatear_nombre(s) for s in datos["desconocidos"])
+                           + "."),
+                     bg=estilos.TARJETA, fg=estilos.TEXTO_SECUNDARIO,
+                     font=estilos.FUENTE_AYUDA, anchor="w", justify="left",
+                     wraplength=600).pack(fill="x", pady=(6, 0))
+
+        if not datos["diagnosticos"]:
+            tk.Label(tarjeta,
+                     text=("Ninguna enfermedad alcanzó el umbral con los síntomas de este "
+                           "paciente."),
+                     bg=estilos.TARJETA, fg=estilos.TEXTO,
+                     font=estilos.FUENTE_ETIQUETA, anchor="w", justify="left",
+                     wraplength=600).pack(fill="x", pady=(10, 2))
+        else:
+            tk.Frame(tarjeta, bg=estilos.TARJETA, height=10).pack(fill="x")
+            for d, exp in zip(datos["diagnosticos"], datos["explicaciones"]):
+                self._detalle_diagnostico(tarjeta, d, exp)
+
+        # Pie: botones y panel de detalle técnico (oculto hasta pulsar el botón)
+        barra = tk.Frame(pie, bg=estilos.FONDO)
+        barra.pack(side="bottom", fill="x", padx=14, pady=(0, 12))
+
+        panel = tk.Frame(pie, bg=estilos.TARJETA, highlightthickness=1,
+                         highlightbackground=estilos.BORDE)
+        caja = tk.Text(panel, height=10, font=estilos.FUENTE_MONO_DATOS, wrap="word",
+                       bg=estilos.TARJETA, fg=estilos.TEXTO_SECUNDARIO, relief="flat",
+                       bd=0, padx=10, pady=8, highlightthickness=0)
+        scroll_caja = ttk.Scrollbar(panel, orient="vertical", command=caja.yview)
+        caja.configure(yscrollcommand=scroll_caja.set)
+        scroll_caja.pack(side="right", fill="y")
+        caja.pack(side="left", fill="both", expand=True)
+        caja.insert("1.0", self.texto_por_que())
+        caja.config(state="disabled")
 
         def alternar_detalle():
-            texto.config(state="normal")
-            if detalle_visible["valor"]:
-                texto.delete("inicio_detalle", "end")
-                detalle_visible["valor"] = False
+            if panel.winfo_manager():
+                panel.pack_forget()
                 btn_detalle.config(text="Ver detalle técnico")
             else:
-                texto.mark_set("inicio_detalle", "end-1c")
-                texto.insert(tk.END, "\n" + "=" * 60 + "\n", ("tecnico_titulo",))
-                texto.insert(tk.END, self.texto_por_que(), ("tecnico",))
-                detalle_visible["valor"] = True
+                panel.pack(side="bottom", fill="x", padx=14, pady=(0, 8))
                 btn_detalle.config(text="Ocultar detalle técnico")
-                texto.see("end")
-            texto.config(state="disabled")
 
         btn_detalle = tk.Button(barra, text="Ver detalle técnico",
                                 bg=estilos.SECUNDARIO, fg="white",
@@ -757,6 +1085,20 @@ class MediLogicGUI:
                   padx=14, pady=6, cursor="hand2",
                   command=ventana.destroy).pack(side="right")
 
+    def mostrar_por_que(self):
+        """Abre una ventana con la justificación clínica del último análisis."""
+        if self.explicacion_actual is None:
+            messagebox.showwarning("Sin evaluación", "Primero evalúa un paciente en Prolog.")
+            return
+
+        ventana = tk.Toplevel(self.root)
+        ventana.title("¿Por qué? — Justificación del análisis")
+        ventana.geometry("800x600")
+        ventana.minsize(640, 420)
+        ventana.configure(bg=estilos.FONDO)
+        ventana.transient(self.root)
+
+        self.construir_por_que_visual(ventana)
         self.ventana_por_que = ventana
 
     def limpiar_campos(self):
@@ -826,12 +1168,12 @@ class MediLogicGUI:
             frame_metricas.columnconfigure(col, weight=1, uniform="metrica")
 
         metricas = [
-            ("lbl_total_pacientes", "Pacientes atendidos", "len"),
-            ("lbl_promedio_edad", "Edad promedio (años)", "NumPy"),
-            ("lbl_total_sintomas", "Síntomas acumulados", "reduce"),
-            ("lbl_fiebre", "Con fiebre ≥ 38 °C", "filter"),
+            ("lbl_total_pacientes", "Pacientes atendidos"),
+            ("lbl_promedio_edad", "Edad promedio (años)"),
+            ("lbl_total_sintomas", "Síntomas acumulados"),
+            ("lbl_fiebre", "Con fiebre ≥ 38 °C"),
         ]
-        for col, (atributo, descripcion, tecnica) in enumerate(metricas):
+        for col, (atributo, descripcion) in enumerate(metricas):
             tarjeta = tk.Frame(frame_metricas, bg=estilos.TARJETA,
                                highlightbackground=estilos.BORDE, highlightthickness=1)
             tarjeta.grid(row=0, column=col, sticky="nsew",
@@ -839,9 +1181,7 @@ class MediLogicGUI:
             cifra = ttk.Label(tarjeta, text="0", style="Cifra.TLabel", anchor="w")
             cifra.grid(row=0, column=0, sticky="w", padx=14, pady=(10, 0))
             ttk.Label(tarjeta, text=descripcion, style="Tarjeta.TLabel",
-                      anchor="w").grid(row=1, column=0, sticky="w", padx=14)
-            ttk.Label(tarjeta, text=tecnica, style="Ayuda.TLabel",
-                      anchor="w").grid(row=2, column=0, sticky="w", padx=14, pady=(0, 10))
+                      anchor="w").grid(row=1, column=0, sticky="w", padx=14, pady=(0, 10))
             setattr(self, atributo, cifra)
 
         frame_acciones = ttk.Frame(self.tab_analitica, style="Pagina.TFrame")
@@ -888,7 +1228,7 @@ class MediLogicGUI:
                                        foreground=estilos.TEXTO_SECUNDARIO)
         self.lbl_mostrando.pack(side="right")
 
-        frame_tabla = ttk.LabelFrame(self.tab_analitica, text="Historial de pacientes (Pandas DataFrame)")
+        frame_tabla = ttk.LabelFrame(self.tab_analitica, text="Historial de pacientes")
         frame_tabla.pack(fill="both", expand=True, padx=10, pady=(2, 8))
 
         leyenda = ttk.Frame(frame_tabla, style="Tarjeta.TFrame")
@@ -905,8 +1245,8 @@ class MediLogicGUI:
             "Nombre": ("Nombre", 110),
             "Edad": ("Edad", 45),
             "Sat. O2": ("Sat. O2 (%)", 60),
-            "Presión": ("P. Sistólica", 60),
-            "Temp (°C)": ("Temp (°C)", 65),
+            "Presión": ("P. Sistólica", 70),
+            "Temp (°C)": ("Temp (°C)", 80),
             "FC": ("FC (lpm)", 45),
             "FR": ("FR (rpm)", 45),
             "Triaje": ("Triaje", 120),
@@ -1094,41 +1434,140 @@ class MediLogicGUI:
         t += f"\nDERIVACIÓN: {derivacion}\n"
         return t
 
+    def construir_historial_visual(self, ventana: tk.Toplevel, p: Paciente):
+        """Registro guardado del paciente en tarjetas desplazables."""
+        # El pie se reserva primero (side="bottom") para que nunca se corte
+        pie = tk.Frame(ventana, bg=estilos.FONDO)
+        pie.pack(side="bottom", fill="x")
+        tk.Button(pie, text="Cerrar", bg=estilos.NEUTRO, fg="white",
+                  activebackground=estilos.NEUTRO_ACTIVO, activeforeground="white",
+                  font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
+                  padx=14, pady=6, cursor="hand2",
+                  command=ventana.destroy).pack(side="right", padx=14, pady=10)
+
+        estilos.crear_cabecera_ventana(
+            ventana, p.nombre, f"ID: {p.id_persona}",
+            f"{p.edad} años · Registrado: {p.fecha_registro:%d/%m/%Y %H:%M}",
+            "Ejemplo" if p.es_ejemplo else None)
+
+        contenedor = tk.Frame(ventana, bg=estilos.FONDO)
+        contenedor.pack(fill="both", expand=True, padx=14, pady=12)
+        lienzo, contenido = self._area_desplazable(contenedor)
+        self._conectar_rueda(ventana, lienzo)
+
+        # Signos vitales: cinco mosaicos que se reparten el ancho por igual
+        tarjeta = self._tarjeta_por_que(contenido, "Signos vitales", separacion=12)
+        sv = p.signos
+        if sv is None:
+            tk.Label(tarjeta, text="Sin signos registrados", bg=estilos.TARJETA,
+                     fg=estilos.TEXTO, font=estilos.FUENTE_ETIQUETA,
+                     anchor="w").pack(fill="x")
+        else:
+            mosaicos = (
+                ("Saturación de O2", f"{sv.saturacion:g}", "%"),
+                ("Presión sistólica", f"{sv.presion_sistolica:g}", "mmHg"),
+                ("Temperatura", f"{sv.temperatura:g}", "°C"),
+                ("Frec. cardíaca", f"{sv.frecuencia_cardiaca:g}", "lpm"),
+                ("Frec. respiratoria", f"{sv.frecuencia_respiratoria:g}", "rpm"),
+            )
+            for columna, (nombre, valor, unidad) in enumerate(mosaicos):
+                tarjeta.columnconfigure(columna, weight=1, uniform="signo")
+                celda = tk.Frame(tarjeta, bg=estilos.SUAVE, highlightthickness=1,
+                                 highlightbackground=estilos.BORDE)
+                celda.grid(row=0, column=columna, sticky="nsew",
+                           padx=(0 if columna == 0 else 6, 0))
+                tk.Label(celda, text=valor, bg=estilos.SUAVE, fg=estilos.TEXTO,
+                         font=(estilos.FUENTE, 14, "bold"), anchor="w").pack(
+                             fill="x", padx=6, pady=(6, 0))
+                tk.Label(celda, text=f"{nombre} ({unidad})",
+                         bg=estilos.SUAVE, fg=estilos.TEXTO_SECUNDARIO,
+                         font=estilos.FUENTE_AYUDA, anchor="w", justify="left",
+                         wraplength=100).pack(fill="x", padx=6, pady=(0, 6))
+
+        # Síntomas
+        tarjeta = self._tarjeta_por_que(contenido, "Síntomas", separacion=12)
+        if p.sintomas:
+            ContenedorChips(
+                tarjeta, estilos.TARJETA,
+                [(formatear_nombre(s), estilos.GRIS_CHIP_TEXTO, estilos.GRIS_CHIP_FONDO)
+                 for s in p.sintomas]).pack(fill="x")
+        else:
+            tk.Label(tarjeta, text="Ninguno", bg=estilos.TARJETA, fg=estilos.TEXTO,
+                     font=estilos.FUENTE_ETIQUETA, anchor="w").pack(fill="x")
+
+        # Triaje
+        tarjeta = self._tarjeta_por_que(contenido, "Triaje", separacion=12)
+        if p.triaje is None:
+            tk.Label(tarjeta, text="Sin triaje", bg=estilos.TARJETA,
+                     fg=estilos.TEXTO, font=estilos.FUENTE_ETIQUETA,
+                     anchor="w").pack(fill="x")
+        else:
+            self._insignia_nivel(tarjeta, p.triaje).pack(anchor="w")
+            criterios = []
+            exp = p.explicacion_triaje
+            if exp:
+                criterios = list(exp.motivos) or [
+                    "Constantes vitales dentro de rangos normales"]
+                if exp.ajuste_edad:
+                    criterios.append(exp.ajuste_edad)
+            for criterio in criterios:
+                tk.Label(tarjeta, text=f"• {criterio}", bg=estilos.TARJETA,
+                         fg=estilos.TEXTO, font=estilos.FUENTE_ETIQUETA,
+                         anchor="w", justify="left", wraplength=600).pack(
+                             fill="x", pady=(6, 0))
+
+        # Diagnósticos
+        tarjeta = self._tarjeta_por_que(contenido, "Diagnósticos", separacion=12)
+        if not p.diagnosticos:
+            tk.Label(tarjeta, text="Sin diagnósticos sobre el umbral",
+                     bg=estilos.TARJETA, fg=estilos.TEXTO,
+                     font=estilos.FUENTE_ETIQUETA, anchor="w").pack(fill="x")
+        else:
+            for d in p.diagnosticos:
+                nombre = d.get("nombre") or formatear_nombre(d["enfermedad"])
+                especialidad = (d.get("nombre_especialidad")
+                                or formatear_nombre(d.get("especialidad", "")))
+                grupo = tk.Frame(tarjeta, bg=estilos.TARJETA)
+                grupo.pack(fill="x", pady=(0, 10))
+                tk.Label(grupo, text=nombre, bg=estilos.TARJETA, fg=estilos.TEXTO,
+                         font=(estilos.FUENTE, 10, "bold"),
+                         anchor="w").pack(fill="x")
+                linea = tk.Frame(grupo, bg=estilos.TARJETA)
+                linea.pack(fill="x", pady=(2, 0))
+                self._barra_porcentaje(linea, d["porcentaje"], ancho=160).pack(
+                    side="left")
+                tk.Label(linea, text=f"{d['porcentaje']} %", bg=estilos.TARJETA,
+                         fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold")).pack(
+                             side="left", padx=(8, 0))
+                tk.Label(grupo, text=f"Derivar a: {especialidad}",
+                         bg=estilos.TARJETA, fg=estilos.TEXTO_SECUNDARIO,
+                         font=estilos.FUENTE_AYUDA, anchor="w").pack(
+                             fill="x", pady=(2, 0))
+
+        # Derivación
+        tarjeta = self._tarjeta_por_que(contenido, "Derivación", separacion=12)
+        if p.derivaciones:
+            ContenedorChips(
+                tarjeta, estilos.TARJETA,
+                [(formatear_nombre(e), estilos.PRIMARIO, estilos.AZUL_CHIP_FONDO)
+                 for e in p.derivaciones]).pack(fill="x")
+        else:
+            tk.Label(tarjeta, text="Sin derivar", bg=estilos.TARJETA,
+                     fg=estilos.TEXTO, font=estilos.FUENTE_ETIQUETA,
+                     anchor="w").pack(fill="x")
+
     def mostrar_historial_seleccionado(self, _evento=None):
         p = self.paciente_seleccionado()
         if p is None:
             return
         ventana = tk.Toplevel(self.root)
         ventana.title(f"Historial — {p.id_persona}")
-        ventana.geometry("640x380")
+        ventana.geometry("720x600")
+        ventana.minsize(560, 420)
         ventana.configure(bg=estilos.FONDO)
         ventana.transient(self.root)
 
-        marco = tk.Frame(ventana, bg=estilos.TARJETA, highlightthickness=1,
-                         highlightbackground=estilos.BORDE)
-        marco.pack(fill="both", expand=True, padx=14, pady=(14, 8))
-        texto = tk.Text(marco, font=estilos.FUENTE_MONO_DATOS, wrap="word",
-                        bg=estilos.TARJETA, fg=estilos.TEXTO, relief="flat", bd=0,
-                        padx=12, pady=10, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(marco, orient="vertical", command=texto.yview)
-        texto.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        texto.pack(side="left", fill="both", expand=True)
-        texto.insert("1.0", self.texto_historial(p))
-        if p.triaje:
-            texto.tag_configure("nivel", background=p.triaje.color_fondo,
-                                font=(estilos.FUENTE_MONO, 10, "bold"))
-            inicio = texto.search("TRIAJE:", "1.0")
-            texto.tag_add("nivel", inicio, f"{inicio} lineend")
-        texto.config(state="disabled")
-
-        barra = tk.Frame(ventana, bg=estilos.FONDO)
-        barra.pack(fill="x", padx=14, pady=(0, 12))
-        tk.Button(barra, text="Cerrar", bg=estilos.NEUTRO, fg="white",
-                  activebackground=estilos.NEUTRO_ACTIVO, activeforeground="white",
-                  font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
-                  padx=14, pady=6, cursor="hand2",
-                  command=ventana.destroy).pack(side="right")
+        self.construir_historial_visual(ventana, p)
 
     @staticmethod
     def sintomas_para_mostrar(celda: str) -> str:

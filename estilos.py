@@ -4,7 +4,10 @@ Solo contiene la paleta, la tipografía y la configuración de estilos ttk.
 No depende de la lógica de triaje, diagnóstico ni persistencia.
 """
 
+import tkinter as tk
 from tkinter import ttk
+
+from triaje import NivelTriaje
 
 # --- Tipografía -----------------------------------------------------------
 FUENTE = "Segoe UI"
@@ -50,6 +53,34 @@ ROJO_TEXTO = "#9B1C14"
 AZUL_FONDO = "#E3EDFB"
 MARRON_FONDO = "#F1E7E2"
 MARRON_TEXTO = "#6D4C41"
+SUAVE = "#F8FAFD"
+GRIS_CHIP_FONDO = "#E9EDF3"
+GRIS_CHIP_TEXTO = "#2D3748"
+AZUL_CHIP_FONDO = "#E0ECFF"
+
+# --- Cabecera azul de las ventanas secundarias ---------------------------
+CABECERA_FONDO = PRIMARIO
+CABECERA_TEXTO = "#FFFFFF"
+CABECERA_SUBTITULO = "#E6EEFC"
+
+# --- Barras de porcentaje -------------------------------------------------
+PISTA_BARRA = "#E3E8F0"
+RELLENO_BARRA = PRIMARIO
+
+# --- Franjas e insignias de triaje ---------------------------------------
+# (texto, fondo) de cada insignia, asociados al nivel de triaje
+INSIGNIA_NIVEL = {
+    NivelTriaje.VERDE: (VERDE_TEXTO, VERDE_FONDO),
+    NivelTriaje.AMARILLA: (AMBAR_TEXTO, AMBAR_FONDO),
+    NivelTriaje.ROJA: (ROJO_TEXTO, ROJO_FONDO),
+}
+
+# Color del punto y del texto sobre el fondo de la franja (nivel.color)
+FRANJA_TEXTO = {
+    NivelTriaje.VERDE: "#FFFFFF",
+    NivelTriaje.AMARILLA: "#3B2600",
+    NivelTriaje.ROJA: "#FFFFFF",
+}
 
 # Colores de la barra de estado (se conservan los originales)
 GUARDADO_OK = "#2e7d32"
@@ -62,6 +93,32 @@ COLORES_ESTADO = {
     "azul": (PRIMARIO, AZUL_FONDO),
     "marron": (MARRON_TEXTO, MARRON_FONDO),
 }
+
+
+def crear_cabecera_ventana(padre, titulo: str, id_texto: str,
+                           subtitulo: str | None = None,
+                           etiqueta: str | None = None) -> tk.Frame:
+    """Cabecera azul a todo el ancho: título, ID, subtítulo y etiqueta opcional."""
+    cabecera = tk.Frame(padre, bg=CABECERA_FONDO, padx=20, pady=14)
+    cabecera.pack(fill="x", side="top")
+
+    fila = tk.Frame(cabecera, bg=CABECERA_FONDO)
+    fila.pack(fill="x")
+    # El ID se reserva primero a la derecha para que no lo desplace un título largo
+    tk.Label(fila, text=id_texto, bg=CABECERA_FONDO, fg=CABECERA_TEXTO,
+             font=(FUENTE, 10), anchor="e").pack(side="right")
+    tk.Label(fila, text=titulo, bg=CABECERA_FONDO, fg=CABECERA_TEXTO,
+             font=(FUENTE, 14, "bold"), anchor="w").pack(side="left")
+    if etiqueta:
+        tk.Label(fila, text=etiqueta, bg=CABECERA_TEXTO, fg=CABECERA_FONDO,
+                 font=(FUENTE, 9, "bold"), padx=10, pady=2).pack(
+                     side="left", padx=(10, 0))
+
+    if subtitulo:
+        tk.Label(cabecera, text=subtitulo, bg=CABECERA_FONDO,
+                 fg=CABECERA_SUBTITULO, font=(FUENTE, 9), anchor="w").pack(
+                     fill="x", pady=(4, 0))
+    return cabecera
 
 
 def aplicar_tema(root) -> ttk.Style:
@@ -153,13 +210,16 @@ def aplicar_tema(root) -> ttk.Style:
     # --- Chips de especialidad y de filtro (ttk.Radiobutton) ---
     style.configure("Chip.Toolbutton", background=TARJETA, foreground=TEXTO,
                     font=FUENTE_ETIQUETA, padding=(10, 4), borderwidth=1,
-                    relief="solid", anchor="center")
+                    relief="solid", anchor="center", bordercolor=BORDE_CAMPO,
+                    lightcolor=BORDE_CAMPO, darkcolor=BORDE_CAMPO)
     style.map("Chip.Toolbutton",
               background=[("disabled", CAMPO_DESACTIVADO),
                           ("selected", PRIMARIO),
                           ("active", SELECCION)],
               foreground=[("disabled", TEXTO_DESACTIVADO),
                           ("selected", TARJETA)],
-              bordercolor=[("selected", PRIMARIO)])
+              bordercolor=[("selected", PRIMARIO)],
+              lightcolor=[("selected", PRIMARIO)],
+              darkcolor=[("selected", PRIMARIO)])
 
     return style
