@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tkinter as tk
 from collections.abc import Callable
+from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
 import estilos
@@ -118,18 +119,25 @@ class PestanaReglas:
         marco_err = ttk.LabelFrame(abajo, text="Errores y advertencias (clic para ir a la línea)")
         columnas = ("Tipo", "Etapa", "Línea", "Mensaje")
         self.tabla_errores = ttk.Treeview(marco_err, columns=columnas, show="headings", height=5)
-        for col, ancho in zip(columnas, (80, 85, 50, 520)):
+        for col, ancho in zip(columnas, (105, 85, 50, 520)):
             self.tabla_errores.heading(col, text=col)
             self.tabla_errores.column(col, width=ancho, minwidth=40,
                                       anchor="w" if col == "Mensaje" else "center",
                                       stretch=col == "Mensaje")
+        # Las columnas se recalculan al cambiar el ancho del panel
+        self.tabla_errores.bind("<Configure>", self._ajustar_columnas_errores)
         self.tabla_errores.tag_configure("error", foreground=estilos.ROJO_TEXTO,
                                          background=estilos.ROJO_FONDO)
         self.tabla_errores.tag_configure("advertencia", foreground=estilos.AMBAR_TEXTO,
                                          background=estilos.AMBAR_FONDO)
         self.tabla_errores.bind("<<TreeviewSelect>>", self._ir_a_error)
-        scroll_err = ttk.Scrollbar(marco_err, orient="vertical", command=self.tabla_errores.yview)
-        self.tabla_errores.configure(yscrollcommand=scroll_err.set)
+        self.scroll_err_errores = scroll_err = ttk.Scrollbar(
+            marco_err, orient="vertical", command=self.tabla_errores.yview)
+        # Barra horizontal: solo se muestra si el panel no deja leer el mensaje
+        self.scroll_h_errores = ttk.Scrollbar(
+            marco_err, orient="horizontal", command=self.tabla_errores.xview)
+        self.tabla_errores.configure(yscrollcommand=scroll_err.set,
+                                     xscrollcommand=self.scroll_h_errores.set)
         self.lbl_detalle = ttk.Label(marco_err, text="", foreground=estilos.TEXTO,
                                      wraplength=700, justify="left")
         self.lbl_detalle.pack(side="bottom", fill="x", padx=4, pady=(2, 2))
@@ -149,6 +157,39 @@ class PestanaReglas:
         abajo.add(marco_pl, weight=2)
 
         paneles.add(abajo, weight=2)
+
+    def _ajustar_columnas_errores(self, _evento=None):
+        """Reparte el ancho del panel: Tipo, Etapa y Línea muestran su texto completo
+        y Mensaje ocupa todo el espacio restante."""
+        total = self.tabla_errores.winfo_width()
+        if total <= 1 or total == getattr(self, "_ancho_tabla_errores", None):
+            return
+        self._ancho_tabla_errores = total
+        normal = tkfont.Font(font=estilos.FUENTE_TABLA)
+        negrita = tkfont.Font(font=estilos.FUENTE_TABLA_ENCABEZADO)
+        relleno = 24
+        minimos = {
+            "Tipo": max(normal.measure("Advertencia"), negrita.measure("Tipo")) + relleno,
+            "Etapa": max(normal.measure("sintáctico"), negrita.measure("Etapa")) + relleno,
+            "Línea": max(normal.measure("9999"), negrita.measure("Línea")) + relleno,
+        }
+        ancho_legible = 320
+        ancho_mensaje = total - 2 - sum(minimos.values())
+        necesita_scroll = ancho_mensaje < ancho_legible
+        ancho_mensaje = max(ancho_legible, ancho_mensaje)
+        for col, ancho in minimos.items():
+            self.tabla_errores.column(col, width=ancho, minwidth=ancho)
+        self.tabla_errores.column("Mensaje", width=ancho_mensaje, minwidth=ancho_legible)
+        # Si el panel es muy estrecho, la barra horizontal da acceso al mensaje completo
+        if necesita_scroll and not self.scroll_h_errores.winfo_manager():
+            self.scroll_h_errores.pack(side="bottom", fill="x",
+                                       before=self.scroll_err_errores)
+        elif not necesita_scroll and self.scroll_h_errores.winfo_manager():
+            self.scroll_h_errores.pack_forget()
+        # El detalle inferior envuelve el texto según el ancho real del panel
+        ancho_panel = self.tabla_errores.master.winfo_width()
+        if ancho_panel > 1:
+            self.lbl_detalle.config(wraplength=max(200, ancho_panel - 24))
 
     def _cancelar_pendientes(self, _evento=None):
         for pendiente in (self._resaltado_pendiente, self._dibujo_pendiente):
