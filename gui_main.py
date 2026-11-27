@@ -263,27 +263,29 @@ class MediLogicGUI:
         columna_der.columnconfigure(0, weight=1)
         columna_der.rowconfigure(1, weight=1)
 
-        # Columna izquierda en grid: el espacio sobrante separa las tarjetas
-        # (no las estira) y el botón queda pegado al borde inferior.
+        # El espacio sobrante se reparte entre las tarjetas y antes del botón.
         columna_izq.columnconfigure(0, weight=1)
         for fila in (0, 1, 2):
             columna_izq.rowconfigure(fila, weight=1)
         columna_izq.rowconfigure(3, weight=0)
+        columna_izq.rowconfigure(4, weight=0)
 
         frame_datos = ttk.LabelFrame(columna_izq, text="Datos del paciente")
         frame_datos.grid(row=0, column=0, sticky="new")
-        frame_datos.columnconfigure(1, weight=1)
+        frame_datos.columnconfigure(0, weight=1)
 
-        ttk.Label(frame_datos, text="Nombre:").grid(row=0, column=0, padx=(2, 6), pady=2, sticky="e")
+        ttk.Label(frame_datos, text="Nombre:").grid(row=0, column=0, padx=(2, 6), pady=2, sticky="w")
+        ttk.Label(frame_datos, text="Edad:").grid(row=0, column=1, padx=(8, 0), pady=2, sticky="w")
         self.ent_nombre = ttk.Entry(frame_datos, width=28)
-        self.ent_nombre.grid(row=0, column=1, padx=(0, 12), pady=2, ipady=2, sticky="ew")
+        self.ent_nombre.grid(row=1, column=0, padx=(2, 12), pady=2, ipady=2, sticky="ew")
 
-        ttk.Label(frame_datos, text="Edad:").grid(row=0, column=2, padx=(2, 6), pady=2, sticky="e")
         self.ent_edad = ttk.Entry(frame_datos, width=6)
-        self.ent_edad.grid(row=0, column=3, padx=(0, 4), pady=2, ipady=2, sticky="w")
+        self.ent_edad.grid(row=1, column=1, padx=(8, 4), pady=2, ipady=2, sticky="w")
 
         frame_vitales = ttk.LabelFrame(columna_izq, text="Constantes vitales")
         frame_vitales.grid(row=1, column=0, sticky="new", pady=(3, 0))
+        for columna in range(3):
+            frame_vitales.columnconfigure(columna, weight=1, uniform="constante")
 
         campos = [
             ("Sat. O2 (%)", "ent_sat"),
@@ -293,11 +295,12 @@ class MediLogicGUI:
             ("Frec. respiratoria (rpm)", "ent_fr"),
         ]
         for i, (texto, atributo) in enumerate(campos):
-            fila, col = divmod(i, 2)
-            ttk.Label(frame_vitales, text=texto).grid(row=fila, column=col * 2,
-                                                      padx=(2, 6), pady=2, sticky="e")
+            fila, col = divmod(i, 3)
+            fila *= 2
+            ttk.Label(frame_vitales, text=texto).grid(row=fila, column=col,
+                                                      padx=(2, 6), pady=2, sticky="w")
             entrada = ttk.Entry(frame_vitales, width=8)
-            entrada.grid(row=fila, column=col * 2 + 1, padx=(0, 14), pady=2,
+            entrada.grid(row=fila + 1, column=col, padx=(2, 14), pady=2,
                          ipady=2, sticky="w")
             setattr(self, atributo, entrada)
 
@@ -309,7 +312,7 @@ class MediLogicGUI:
         ttk.Label(frame_sintomas, text="La fiebre se detecta sola con la temperatura registrada.",
                   style="Ayuda.TLabel").pack(anchor="w", padx=2)
         self.ent_sintomas = ttk.Entry(frame_sintomas)
-        self.ent_sintomas.pack(fill="x", padx=2, ipady=2, pady=(4, 2))
+        self.ent_sintomas.pack(fill="x", padx=2, ipady=4, pady=(4, 2))
 
         btn_analizar = tk.Button(columna_izq, text="Evaluar en Prolog & Guardar Paciente",
                                  bg=estilos.PRIMARIO, fg="white",
@@ -317,7 +320,7 @@ class MediLogicGUI:
                                  font=estilos.FUENTE_BOTON_PRINCIPAL, relief="flat", bd=0,
                                  padx=12, pady=4, cursor="hand2",
                                  command=self.procesar_paciente)
-        btn_analizar.grid(row=3, column=0, sticky="sew", pady=(6, 0))
+        btn_analizar.grid(row=4, column=0, sticky="sew", pady=(6, 0))
 
         self.frame_derivacion = ttk.LabelFrame(columna_der, text="Derivar a especialidad")
         self.frame_derivacion.grid(row=0, column=0, sticky="ew")
@@ -328,11 +331,15 @@ class MediLogicGUI:
         self.radios_habilitados = True
         # Frame propio: los radios se reconstruyen cuando las reglas agregan especialidades
         self.frame_radios = ttk.Frame(self.frame_derivacion)
-        self.frame_radios.grid(row=0, column=0, sticky="w", pady=(0, 0))
+        self.frame_radios.grid(row=0, column=0, sticky="ew", pady=(0, 0))
+        for columna in range(3):
+            self.frame_radios.columnconfigure(columna, weight=1, uniform="especialidad")
         self.construir_radios_especialidad()
 
         frame_botones = ttk.Frame(self.frame_derivacion)
-        frame_botones.grid(row=1, column=0, sticky="w", pady=(2, 0))
+        frame_botones.grid(row=1, column=0, sticky="ew", pady=(2, 0))
+        for columna in range(2):
+            frame_botones.columnconfigure(columna, weight=1, uniform="boton_derivacion")
 
         self.colores_boton: dict[tk.Button, tuple[str, str]] = {}
 
@@ -342,7 +349,7 @@ class MediLogicGUI:
             padx=12, pady=2, cursor="hand2", command=self.derivar_paciente
         )
         self.colores_boton[self.btn_derivar] = (estilos.PRIMARIO, estilos.PRIMARIO_ACTIVO)
-        self.btn_derivar.pack(side="left", padx=(0, 8))
+        self.btn_derivar.grid(row=0, column=0, sticky="ew", padx=(0, 4))
 
         self.btn_por_que = tk.Button(
             frame_botones, text="¿Por qué?",
@@ -350,7 +357,7 @@ class MediLogicGUI:
             padx=12, pady=2, cursor="hand2", command=self.mostrar_por_que
         )
         self.colores_boton[self.btn_por_que] = (estilos.SECUNDARIO, estilos.SECUNDARIO_ACTIVO)
-        self.btn_por_que.pack(side="left", padx=(0, 8))
+        self.btn_por_que.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
         self.establecer_estado_boton(self.btn_derivar, False)
         self.establecer_estado_boton(self.btn_por_que, False)
@@ -491,7 +498,7 @@ class MediLogicGUI:
         self._franja = None
         self._franja_ancho = 0
 
-    def construir_radios_especialidad(self, columnas: int = 4):
+    def construir_radios_especialidad(self, columnas: int = 3):
         """(Re)crea un botón de radio por cada especialidad de self.especialidades."""
         for radio in self.radios_especialidad:
             radio.destroy()
@@ -508,7 +515,7 @@ class MediLogicGUI:
                 state=estado,
                 style="Chip.Toolbutton",
             )
-            radio.grid(row=i // columnas, column=i % columnas, padx=2, pady=1, sticky="w")
+            radio.grid(row=i // columnas, column=i % columnas, padx=2, pady=1, sticky="ew")
             self.radios_especialidad.append(radio)
 
     @staticmethod
