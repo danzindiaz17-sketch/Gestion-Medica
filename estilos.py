@@ -10,17 +10,49 @@ from tkinter import ttk
 from triaje import NivelTriaje
 
 # --- Tipografía -----------------------------------------------------------
+# Toda la escala vive aquí: ningún otro módulo escribe familias ni tamaños.
 FUENTE = "Segoe UI"
 FUENTE_MONO = "Consolas"
 
-FUENTE_TITULO = (FUENTE, 16, "bold")
-FUENTE_SECCION = (FUENTE, 11, "bold")
-FUENTE_ETIQUETA = (FUENTE, 10)
-FUENTE_DATOS = (FUENTE, 10)
-FUENTE_AYUDA = (FUENTE, 9)
-FUENTE_CIFRA = (FUENTE, 22, "bold")
-FUENTE_MONO_DATOS = (FUENTE_MONO, 10)
-FUENTE_MONO_PEQUENA = (FUENTE_MONO, 9)
+# Estructura de la ventana
+FUENTE_TITULO = (FUENTE, 20, "bold")
+FUENTE_PESTANA = (FUENTE, 11)
+FUENTE_PESTANA_ACTIVA = (FUENTE, 11, "bold")
+FUENTE_SUBTITULO = (FUENTE, 12, "bold")   # títulos de tarjeta (LabelFrame)
+FUENTE_SECCION = FUENTE_SUBTITULO         # alias histórico
+
+# Contenido
+FUENTE_ETIQUETA = (FUENTE, 11)
+FUENTE_ETIQUETA_FUERTE = (FUENTE, 11, "bold")
+FUENTE_INDICACION = (FUENTE, 10)          # textos de ayuda, barra de estado
+FUENTE_ENTRADA = (FUENTE, 12)
+FUENTE_CHIP = (FUENTE, 11)
+FUENTE_BOTON = (FUENTE, 11, "bold")
+FUENTE_BOTON_PRINCIPAL = (FUENTE, 12, "bold")
+FUENTE_TABLA = (FUENTE, 11)
+FUENTE_TABLA_ENCABEZADO = (FUENTE, 11, "bold")
+FUENTE_DATOS = (FUENTE, 11)
+FUENTE_AYUDA = (FUENTE, 10)               # textos secundarios en gris
+FUENTE_CIFRA = (FUENTE, 26, "bold")
+FUENTE_METRICA_DESCRIPCION = (FUENTE, 11)
+
+# Cuadro de resultados del Diagnóstico
+FUENTE_RESULTADO = (FUENTE, 11)
+FUENTE_RESULTADO_TITULO = (FUENTE, 11)
+FUENTE_RESULTADO_SECCION = (FUENTE, 12, "bold")
+FUENTE_RESULTADO_DIAGNOSTICO = (FUENTE, 11, "bold")
+FUENTE_RESULTADO_DERIVACION = (FUENTE, 10)
+FUENTE_FRANJA = (FUENTE, 14, "bold")
+
+# Ventanas «¿Por qué?» e «Historial»
+FUENTE_VENTANA_TITULO = (FUENTE, 16, "bold")
+FUENTE_VENTANA_SUBTITULO = (FUENTE, 11, "bold")
+FUENTE_VENTANA_CIFRA = (FUENTE, 14, "bold")
+
+# Texto técnico y editor de Reglas
+FUENTE_MONO_DATOS = (FUENTE_MONO, 11)
+FUENTE_MONO_PEQUENA = (FUENTE_MONO, 10)
+FUENTE_MONO_EDITOR = (FUENTE_MONO, 12)
 
 # --- Paleta ---------------------------------------------------------------
 FONDO = "#F3F5F9"
@@ -106,17 +138,17 @@ def crear_cabecera_ventana(padre, titulo: str, id_texto: str,
     fila.pack(fill="x")
     # El ID se reserva primero a la derecha para que no lo desplace un título largo
     tk.Label(fila, text=id_texto, bg=CABECERA_FONDO, fg=CABECERA_TEXTO,
-             font=(FUENTE, 10), anchor="e").pack(side="right")
+             font=FUENTE_INDICACION, anchor="e").pack(side="right")
     tk.Label(fila, text=titulo, bg=CABECERA_FONDO, fg=CABECERA_TEXTO,
-             font=(FUENTE, 14, "bold"), anchor="w").pack(side="left")
+             font=FUENTE_VENTANA_TITULO, anchor="w").pack(side="left")
     if etiqueta:
         tk.Label(fila, text=etiqueta, bg=CABECERA_TEXTO, fg=CABECERA_FONDO,
-                 font=(FUENTE, 9, "bold"), padx=10, pady=2).pack(
+                 font=FUENTE_INDICACION, padx=10, pady=2).pack(
                      side="left", padx=(10, 0))
 
     if subtitulo:
         tk.Label(cabecera, text=subtitulo, bg=CABECERA_FONDO,
-                 fg=CABECERA_SUBTITULO, font=(FUENTE, 9), anchor="w").pack(
+                 fg=CABECERA_SUBTITULO, font=FUENTE_INDICACION, anchor="w").pack(
                      fill="x", pady=(4, 0))
     return cabecera
 
@@ -139,32 +171,43 @@ def aplicar_tema(root) -> ttk.Style:
 
     style.configure("TLabelframe", background=TARJETA, bordercolor=BORDE,
                     lightcolor=BORDE, darkcolor=BORDE, relief="solid",
-                    borderwidth=1, padding=6)
+                    borderwidth=1, padding=(8, 4))
     style.configure("TLabelframe.Label", background=TARJETA,
-                    foreground=TEXTO_SECUNDARIO, font=(FUENTE, 9, "bold"))
+                    foreground=TEXTO, font=FUENTE_SUBTITULO)
 
     # --- Etiquetas ---
-    style.configure("TLabel", background=TARJETA, foreground=TEXTO)
-    style.configure("Tarjeta.TLabel", background=TARJETA, foreground=TEXTO)
-    style.configure("Pagina.TLabel", background=FONDO, foreground=TEXTO)
+    style.configure("TLabel", background=TARJETA, foreground=TEXTO,
+                    font=FUENTE_ETIQUETA)
+    style.configure("Tarjeta.TLabel", background=TARJETA, foreground=TEXTO,
+                    font=FUENTE_METRICA_DESCRIPCION)
+    style.configure("Pagina.TLabel", background=FONDO, foreground=TEXTO,
+                    font=FUENTE_ETIQUETA)
     style.configure("Ayuda.TLabel", background=TARJETA,
-                    foreground=TEXTO_SECUNDARIO, font=FUENTE_AYUDA)
+                    foreground=TEXTO_SECUNDARIO, font=FUENTE_INDICACION)
     style.configure("Titulo.TLabel", background=TARJETA, foreground=TEXTO,
-                    font=FUENTE_SECCION)
+                    font=FUENTE_SUBTITULO)
     style.configure("Cifra.TLabel", background=TARJETA, foreground=PRIMARIO,
                     font=FUENTE_CIFRA)
     style.configure("Estado.TLabel", background=TARJETA,
-                    foreground=TEXTO_SECUNDARIO, font=FUENTE_AYUDA, padding=(8, 3))
+                    foreground=TEXTO_SECUNDARIO, font=FUENTE_INDICACION,
+                    padding=(8, 2))
 
     # --- Pestañas ---
     style.configure("TNotebook", background=FONDO, borderwidth=0,
                     tabmargins=(2, 4, 2, 0))
     style.configure("TNotebook.Tab", background=FONDO, foreground=TEXTO_SECUNDARIO,
-                    padding=(14, 6), borderwidth=0, font=FUENTE_ETIQUETA)
+                    padding=(12, 4), borderwidth=0, font=FUENTE_PESTANA)
     style.map("TNotebook.Tab",
               background=[("selected", TARJETA)],
               foreground=[("selected", PRIMARIO)],
-              font=[("selected", (FUENTE, 10, "bold"))])
+              font=[("selected", FUENTE_PESTANA_ACTIVA)])
+
+    # --- Campos ---
+    style.configure("TEntry", fieldbackground=TARJETA, background=TARJETA,
+                    foreground=TEXTO, insertcolor=TEXTO,
+                    bordercolor=BORDE_CAMPO, lightcolor=BORDE_CAMPO,
+                    darkcolor=BORDE_CAMPO, borderwidth=1,
+                    font=FUENTE_ENTRADA, padding=(6, 2))
 
     # --- Campos ---
     style.configure("TEntry", fieldbackground=TARJETA, background=TARJETA,
@@ -181,15 +224,15 @@ def aplicar_tema(root) -> ttk.Style:
 
     # --- Tablas ---
     style.configure("Treeview", background=TARJETA, fieldbackground=TARJETA,
-                    foreground=TEXTO, font=FUENTE_DATOS, rowheight=26,
+                    foreground=TEXTO, font=FUENTE_TABLA, rowheight=26,
                     bordercolor=BORDE, lightcolor=BORDE, darkcolor=BORDE,
                     borderwidth=1)
     style.map("Treeview",
               background=[("selected", SELECCION)],
               foreground=[("selected", TEXTO)])
     style.configure("Treeview.Heading", background=FONDO, foreground=TEXTO,
-                    font=(FUENTE, 10, "bold"), relief="flat",
-                    padding=(6, 6), bordercolor=BORDE)
+                    font=FUENTE_TABLA_ENCABEZADO, relief="flat",
+                    padding=(4, 4), bordercolor=BORDE)
     style.map("Treeview.Heading", background=[("active", BORDE)])
 
     # --- Barras de desplazamiento ---
@@ -200,8 +243,8 @@ def aplicar_tema(root) -> ttk.Style:
 
     # --- Botones ttk (los botones de color siguen siendo tk.Button) ---
     style.configure("TButton", background=TARJETA, foreground=TEXTO,
-                    bordercolor=BORDE_CAMPO, font=FUENTE_ETIQUETA,
-                    padding=(10, 5), relief="flat")
+                    bordercolor=BORDE_CAMPO, font=FUENTE_BOTON,
+                    padding=(10, 4), relief="flat")
     style.map("TButton",
               background=[("active", SELECCION), ("disabled", CAMPO_DESACTIVADO)],
               foreground=[("disabled", TEXTO_DESACTIVADO)],
@@ -209,7 +252,7 @@ def aplicar_tema(root) -> ttk.Style:
 
     # --- Chips de especialidad y de filtro (ttk.Radiobutton) ---
     style.configure("Chip.Toolbutton", background=TARJETA, foreground=TEXTO,
-                    font=FUENTE_ETIQUETA, padding=(10, 4), borderwidth=1,
+                    font=FUENTE_CHIP, padding=(8, 2), borderwidth=1,
                     relief="solid", anchor="center", bordercolor=BORDE_CAMPO,
                     lightcolor=BORDE_CAMPO, darkcolor=BORDE_CAMPO)
     style.map("Chip.Toolbutton",

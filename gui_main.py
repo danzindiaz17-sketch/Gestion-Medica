@@ -4,7 +4,7 @@ import os
 import re
 import tkinter as tk
 from datetime import datetime
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, ttk
 
 import analitica
 import estilos
@@ -40,7 +40,8 @@ def formatear_nombre(texto: str, nombres: dict[str, str] | None = None) -> str:
 class ContenedorChips(tk.Frame):
     """Chips que se acomodan en filas según el ancho disponible y fijan su altura."""
 
-    SEPARACION = 6
+    SEPARACION = 4
+    SEPARACION_VERTICAL = 2
 
     def __init__(self, padre, fondo: str, chips: list[tuple[str, str, str]], **kwargs):
         super().__init__(padre, bg=fondo, **kwargs)
@@ -50,7 +51,7 @@ class ContenedorChips(tk.Frame):
         for contenido, color_texto, color_fondo in chips:
             self.chips.append(
                 tk.Label(self, text=contenido, bg=color_fondo, fg=color_texto,
-                         font=(estilos.FUENTE, 9), padx=10, pady=4)
+                         font=estilos.FUENTE_CHIP, padx=8, pady=2)
             )
         self.bind("<Configure>", self._reacomodar)
         self.after_idle(self._reacomodar)
@@ -75,7 +76,7 @@ class ContenedorChips(tk.Frame):
             ancho_chip = chip.winfo_reqwidth()
             if x and x + ancho_chip > ancho:
                 x = 0
-                y += alto_fila + self.SEPARACION
+                y += alto_fila + self.SEPARACION_VERTICAL
                 alto_fila = 0
             chip.place(x=x, y=y)
             x += ancho_chip + self.SEPARACION
@@ -216,7 +217,7 @@ class MediLogicGUI:
     def crear_interfaz(self):
         lbl_titulo = tk.Label(self.root, text="Sistema de Gestión Médica",
                               font=estilos.FUENTE_TITULO, bg=estilos.PRIMARIO, fg="white",
-                              pady=8, padx=14, anchor="w")
+                              pady=4, padx=14, anchor="w")
         lbl_titulo.pack(fill="x")
 
         # Se empaqueta antes del Notebook para que nunca quede tapada
@@ -273,16 +274,16 @@ class MediLogicGUI:
         frame_datos.grid(row=0, column=0, sticky="new")
         frame_datos.columnconfigure(1, weight=1)
 
-        ttk.Label(frame_datos, text="Nombre:").grid(row=0, column=0, padx=(2, 6), pady=4, sticky="e")
-        self.ent_nombre = ttk.Entry(frame_datos, width=26)
-        self.ent_nombre.grid(row=0, column=1, padx=(0, 12), pady=4, ipady=5, sticky="ew")
+        ttk.Label(frame_datos, text="Nombre:").grid(row=0, column=0, padx=(2, 6), pady=2, sticky="e")
+        self.ent_nombre = ttk.Entry(frame_datos, width=28)
+        self.ent_nombre.grid(row=0, column=1, padx=(0, 12), pady=2, ipady=2, sticky="ew")
 
-        ttk.Label(frame_datos, text="Edad:").grid(row=0, column=2, padx=(2, 6), pady=4, sticky="e")
-        self.ent_edad = ttk.Entry(frame_datos, width=8)
-        self.ent_edad.grid(row=0, column=3, padx=(0, 4), pady=4, ipady=5, sticky="w")
+        ttk.Label(frame_datos, text="Edad:").grid(row=0, column=2, padx=(2, 6), pady=2, sticky="e")
+        self.ent_edad = ttk.Entry(frame_datos, width=6)
+        self.ent_edad.grid(row=0, column=3, padx=(0, 4), pady=2, ipady=2, sticky="w")
 
         frame_vitales = ttk.LabelFrame(columna_izq, text="Constantes vitales")
-        frame_vitales.grid(row=1, column=0, sticky="new", pady=(8, 0))
+        frame_vitales.grid(row=1, column=0, sticky="new", pady=(3, 0))
 
         campos = [
             ("Sat. O2 (%)", "ent_sat"),
@@ -294,29 +295,29 @@ class MediLogicGUI:
         for i, (texto, atributo) in enumerate(campos):
             fila, col = divmod(i, 2)
             ttk.Label(frame_vitales, text=texto).grid(row=fila, column=col * 2,
-                                                      padx=(2, 6), pady=3, sticky="e")
-            entrada = ttk.Entry(frame_vitales, width=10)
-            entrada.grid(row=fila, column=col * 2 + 1, padx=(0, 14), pady=3,
-                         ipady=5, sticky="w")
+                                                      padx=(2, 6), pady=2, sticky="e")
+            entrada = ttk.Entry(frame_vitales, width=8)
+            entrada.grid(row=fila, column=col * 2 + 1, padx=(0, 14), pady=2,
+                         ipady=2, sticky="w")
             setattr(self, atributo, entrada)
 
         frame_sintomas = ttk.LabelFrame(columna_izq, text="Síntomas")
-        frame_sintomas.grid(row=2, column=0, sticky="new", pady=(8, 0))
+        frame_sintomas.grid(row=2, column=0, sticky="new", pady=(3, 0))
 
         ttk.Label(frame_sintomas, text="Separados por coma. Ejemplo: tos, dolor de cabeza, mareo",
                   style="Ayuda.TLabel").pack(anchor="w", padx=2)
         ttk.Label(frame_sintomas, text="La fiebre se detecta sola con la temperatura registrada.",
                   style="Ayuda.TLabel").pack(anchor="w", padx=2)
         self.ent_sintomas = ttk.Entry(frame_sintomas)
-        self.ent_sintomas.pack(fill="x", padx=2, ipady=5, pady=(6, 4))
+        self.ent_sintomas.pack(fill="x", padx=2, ipady=2, pady=(4, 2))
 
         btn_analizar = tk.Button(columna_izq, text="Evaluar en Prolog & Guardar Paciente",
                                  bg=estilos.PRIMARIO, fg="white",
                                  activebackground=estilos.PRIMARIO_ACTIVO, activeforeground="white",
-                                 font=(estilos.FUENTE, 11, "bold"), relief="flat", bd=0,
-                                 padx=10, pady=8, cursor="hand2",
+                                 font=estilos.FUENTE_BOTON_PRINCIPAL, relief="flat", bd=0,
+                                 padx=12, pady=4, cursor="hand2",
                                  command=self.procesar_paciente)
-        btn_analizar.grid(row=3, column=0, sticky="sew", pady=(10, 0))
+        btn_analizar.grid(row=3, column=0, sticky="sew", pady=(6, 0))
 
         self.frame_derivacion = ttk.LabelFrame(columna_der, text="Derivar a especialidad")
         self.frame_derivacion.grid(row=0, column=0, sticky="ew")
@@ -327,26 +328,26 @@ class MediLogicGUI:
         self.radios_habilitados = True
         # Frame propio: los radios se reconstruyen cuando las reglas agregan especialidades
         self.frame_radios = ttk.Frame(self.frame_derivacion)
-        self.frame_radios.grid(row=0, column=0, sticky="w", pady=(2, 0))
+        self.frame_radios.grid(row=0, column=0, sticky="w", pady=(0, 0))
         self.construir_radios_especialidad()
 
         frame_botones = ttk.Frame(self.frame_derivacion)
-        frame_botones.grid(row=1, column=0, sticky="w", pady=(8, 0))
+        frame_botones.grid(row=1, column=0, sticky="w", pady=(2, 0))
 
         self.colores_boton: dict[tk.Button, tuple[str, str]] = {}
 
         self.btn_derivar = tk.Button(
             frame_botones, text="Derivar paciente",
-            font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
-            padx=12, pady=6, cursor="hand2", command=self.derivar_paciente
+            font=estilos.FUENTE_BOTON_PRINCIPAL, relief="flat", bd=0,
+            padx=12, pady=2, cursor="hand2", command=self.derivar_paciente
         )
         self.colores_boton[self.btn_derivar] = (estilos.PRIMARIO, estilos.PRIMARIO_ACTIVO)
         self.btn_derivar.pack(side="left", padx=(0, 8))
 
         self.btn_por_que = tk.Button(
             frame_botones, text="¿Por qué?",
-            font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
-            padx=12, pady=6, cursor="hand2", command=self.mostrar_por_que
+            font=estilos.FUENTE_BOTON, relief="flat", bd=0,
+            padx=12, pady=2, cursor="hand2", command=self.mostrar_por_que
         )
         self.colores_boton[self.btn_por_que] = (estilos.SECUNDARIO, estilos.SECUNDARIO_ACTIVO)
         self.btn_por_que.pack(side="left", padx=(0, 8))
@@ -355,34 +356,36 @@ class MediLogicGUI:
         self.establecer_estado_boton(self.btn_por_que, False)
 
         frame_res = ttk.LabelFrame(columna_der, text="Resultado")
-        frame_res.grid(row=1, column=0, sticky="nsew", pady=(8, 0))
+        frame_res.grid(row=1, column=0, sticky="nsew", pady=(3, 0))
 
         self.txt_resultados = tk.Text(frame_res, height=14, width=46, state="disabled",
-                                      font=estilos.FUENTE_DATOS, wrap="word",
+                                      font=estilos.FUENTE_RESULTADO, wrap="word",
                                       bg=estilos.TARJETA, fg=estilos.TEXTO,
-                                      relief="flat", bd=0, padx=10, pady=8,
-                                      highlightthickness=0, spacing1=1, spacing3=2)
+                                      relief="flat", bd=0, padx=8, pady=6,
+                                      highlightthickness=0, spacing1=0, spacing3=1)
         # Widgets (franja y barras) incrustados en el Text; se destruyen al repintar
         self._widgets_resultado: list[tk.Widget] = []
         self._franja: tuple[tk.Canvas, NivelTriaje] | None = None
         self._franja_ancho = 0
         self.txt_resultados.bind("<Configure>", self._dibujar_franja_triaje)
-        self.txt_resultados.tag_configure("id", font=estilos.FUENTE_AYUDA,
+        self.txt_resultados.tag_configure("id", font=estilos.FUENTE_RESULTADO_TITULO,
                                           foreground=estilos.TEXTO_SECUNDARIO)
-        self.txt_resultados.tag_configure("motivo", font=estilos.FUENTE_DATOS,
+        self.txt_resultados.tag_configure("motivo", font=estilos.FUENTE_RESULTADO,
                                           foreground=estilos.TEXTO_SECUNDARIO,
-                                          lmargin1=10, lmargin2=10, spacing1=2)
-        self.txt_resultados.tag_configure("seccion", font=(estilos.FUENTE, 10, "bold"),
-                                          foreground=estilos.TEXTO, spacing1=10, spacing3=4)
-        self.txt_resultados.tag_configure("diagnostico", font=estilos.FUENTE_DATOS,
-                                          lmargin1=10, lmargin2=20, spacing1=2)
+                                          lmargin1=10, lmargin2=10, spacing1=1)
+        self.txt_resultados.tag_configure("seccion", font=estilos.FUENTE_RESULTADO_SECCION,
+                                          foreground=estilos.TEXTO, spacing1=3, spacing3=2)
+        self.txt_resultados.tag_configure("secundario", font=estilos.FUENTE_INDICACION,
+                                          foreground=estilos.TEXTO_SECUNDARIO)
+        self.txt_resultados.tag_configure("diagnostico", font=estilos.FUENTE_RESULTADO,
+                                          lmargin1=10, lmargin2=20, spacing1=1)
         self.txt_resultados.tag_configure("nota", font=estilos.FUENTE_AYUDA,
-                                          foreground=estilos.TEXTO_SECUNDARIO, spacing1=8)
-        self.txt_resultados.tag_configure("derivacion", font=(estilos.FUENTE, 10, "bold"),
-                                          foreground=estilos.PRIMARIO, spacing1=8)
+                                          foreground=estilos.TEXTO_SECUNDARIO, spacing1=2)
+        self.txt_resultados.tag_configure("derivacion", font=estilos.FUENTE_RESULTADO_DIAGNOSTICO,
+                                          foreground=estilos.PRIMARIO, spacing1=4)
         scrollbar_res = ttk.Scrollbar(frame_res, orient="vertical", command=self.txt_resultados.yview)
         self.txt_resultados.configure(yscrollcommand=scrollbar_res.set)
-        self.txt_resultados.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+        self.txt_resultados.pack(side="left", fill="both", expand=True, padx=4, pady=4)
         scrollbar_res.pack(side="right", fill="y")
 
     # --- Piezas visuales incrustadas en el cuadro de resultados ---
@@ -426,36 +429,54 @@ class MediLogicGUI:
         color = estilos.FRANJA_TEXTO[nivel]
         lienzo.create_oval(16, alto / 2 - 5, 26, alto / 2 + 5, fill=color, outline=color)
         lienzo.create_text(38, alto / 2, text=nivel.value.upper(), anchor="w",
-                           fill=color, font=(estilos.FUENTE, 12, "bold"))
+                           fill=color, font=estilos.FUENTE_FRANJA)
 
     def _insertar_franja_triaje(self, nivel: NivelTriaje):
         """Incrusta en el Text la franja del nivel de triaje."""
         lienzo = tk.Canvas(self.txt_resultados, height=40, width=200,
                            bg=estilos.TARJETA, highlightthickness=0, bd=0)
-        self.txt_resultados.window_create(tk.END, window=lienzo, padx=6, pady=6)
+        self.txt_resultados.window_create(tk.END, window=lienzo, padx=6, pady=2)
         self.txt_resultados.insert(tk.END, "\n")
         self._widgets_resultado.append(lienzo)
         self._franja = (lienzo, nivel)
         self._franja_ancho = 0
         self._dibujar_franja_triaje()
 
-    def _insertar_diagnostico(self, d: dict):
-        """Incrusta un diagnóstico: nombre, barra con porcentaje y derivación."""
+    def _ancho_barra_diagnosticos(self, diagnosticos: list[dict]) -> int:
+        """Ancho de barra que deja el diagnóstico completo en una sola línea."""
+        disponible = self.txt_resultados.winfo_width() - 2 * 8 - 2 * 8  # padx del Text y de la ventana
+        if disponible < 200:  # aún sin geometría: se usa el máximo previsto
+            return 160
+        fuente_nombre = tkfont.Font(font=estilos.FUENTE_RESULTADO_DIAGNOSTICO)
+        fuente_porcentaje = tkfont.Font(font=estilos.FUENTE_RESULTADO_DIAGNOSTICO)
+        fuente_derivacion = tkfont.Font(font=estilos.FUENTE_RESULTADO_DERIVACION)
+        ancho_nombre = max(fuente_nombre.measure(formatear_nombre(d["enfermedad"]))
+                           for d in diagnosticos)
+        ancho_porcentaje = fuente_porcentaje.measure("100 %")
+        ancho_derivacion = max(
+            fuente_derivacion.measure(f"Derivar a: {formatear_nombre(d['especialidad'])}")
+            for d in diagnosticos)
+        huecos = 8 + 8 + 10  # nombre→barra, barra→porcentaje, porcentaje→derivación
+        sobrante = disponible - ancho_nombre - ancho_porcentaje - ancho_derivacion - huecos
+        return max(60, min(160, sobrante))
+
+    def _insertar_diagnostico(self, d: dict, ancho_barra: int = 160):
+        """Incrusta un diagnóstico en una línea: nombre, barra, porcentaje y derivación."""
         fila = tk.Frame(self.txt_resultados, bg=estilos.TARJETA)
         tk.Label(fila, text=formatear_nombre(d["enfermedad"]), bg=estilos.TARJETA,
-                 fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold"),
-                 anchor="w").grid(row=0, column=0, sticky="w", padx=(0, 8))
-        barra = self._barra_porcentaje(fila, d["porcentaje"])
+                 fg=estilos.TEXTO, font=estilos.FUENTE_RESULTADO_DIAGNOSTICO,
+                 pady=0, anchor="w").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        barra = self._barra_porcentaje(fila, d["porcentaje"], ancho=ancho_barra)
         barra.grid(row=0, column=1, sticky="w", padx=(0, 8))
         self._widgets_resultado.append(barra)
         tk.Label(fila, text=f"{d['porcentaje']} %", bg=estilos.TARJETA,
-                 fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold"),
-                 anchor="w").grid(row=0, column=2, sticky="w")
+                 fg=estilos.TEXTO, font=estilos.FUENTE_RESULTADO_DIAGNOSTICO,
+                 pady=0, anchor="w").grid(row=0, column=2, sticky="w")
         tk.Label(fila, text=f"Derivar a: {formatear_nombre(d['especialidad'])}",
                  bg=estilos.TARJETA, fg=estilos.TEXTO_SECUNDARIO,
-                 font=estilos.FUENTE_AYUDA, anchor="w").grid(
-                     row=1, column=0, columnspan=3, sticky="w", pady=(2, 0))
-        self.txt_resultados.window_create(tk.END, window=fila, padx=10, pady=3)
+                 font=estilos.FUENTE_RESULTADO_DERIVACION, pady=0, anchor="w").grid(
+                     row=0, column=3, sticky="w", padx=(10, 0))
+        self.txt_resultados.window_create(tk.END, window=fila, padx=8, pady=0)
         self.txt_resultados.insert(tk.END, "\n")
         self._widgets_resultado.append(fila)
 
@@ -487,7 +508,7 @@ class MediLogicGUI:
                 state=estado,
                 style="Chip.Toolbutton",
             )
-            radio.grid(row=i // columnas, column=i % columnas, padx=3, pady=3, sticky="w")
+            radio.grid(row=i // columnas, column=i % columnas, padx=2, pady=1, sticky="w")
             self.radios_especialidad.append(radio)
 
     @staticmethod
@@ -641,14 +662,15 @@ class MediLogicGUI:
 
         if not diagnosticos:
             self.txt_resultados.insert(
-                tk.END, "No se hallaron coincidencias específicas de enfermedades en Prolog.",
+                tk.END, "No se hallaron coincidencias específicas de enfermedades en Prolog.\n",
                 ("diagnostico",))
         else:
             self.txt_resultados.insert(tk.END, "DIAGNÓSTICOS PRESUNTIVOS", ("seccion",))
             self.txt_resultados.insert(
-                tk.END, "\nde mayor a menor probabilidad\n", ("nota",))
+                tk.END, "  (de mayor a menor probabilidad)\n", ("secundario",))
+            ancho_barra = self._ancho_barra_diagnosticos(diagnosticos)
             for d in diagnosticos:
-                self._insertar_diagnostico(d)
+                self._insertar_diagnostico(d, ancho_barra)
 
         if especialidad_automatica:
             self.txt_resultados.insert(
@@ -657,7 +679,7 @@ class MediLogicGUI:
             self.txt_resultados.insert(tk.END, "\n")
 
         self.txt_resultados.insert(
-            tk.END, "\nPulsa «¿Por qué?» para ver la justificación completa.", ("nota",))
+            tk.END, "Pulsa «¿Por qué?» para ver la justificación completa.", ("nota",))
         self.txt_resultados.config(state="disabled")
 
     def texto_por_que(self) -> str:
@@ -819,7 +841,7 @@ class MediLogicGUI:
         interior = tk.Frame(marco, bg=estilos.TARJETA)
         interior.pack(fill="both", expand=True, padx=14, pady=12)
         tk.Label(interior, text=titulo.upper(), bg=estilos.TARJETA,
-                 fg=estilos.TEXTO_SECUNDARIO, font=(estilos.FUENTE, 9, "bold"),
+                 fg=estilos.TEXTO_SECUNDARIO, font=estilos.FUENTE_VENTANA_SUBTITULO,
                  anchor="w").pack(fill="x", pady=(0, 8))
         # Cuerpo aparte: la tarjeta 1 usa grid y la 2 usa pack
         cuerpo = tk.Frame(interior, bg=estilos.TARJETA)
@@ -831,7 +853,7 @@ class MediLogicGUI:
         """Insignia sólida con el color del nivel de triaje."""
         return tk.Label(padre, text=nivel.value, bg=nivel.color,
                         fg=estilos.FRANJA_TEXTO[nivel],
-                        font=(estilos.FUENTE, 9, "bold"), padx=12, pady=4)
+                        font=estilos.FUENTE_BOTON, padx=12, pady=4)
 
     @staticmethod
     def _fila_por_que(padre, fila: int, etiqueta: str) -> tk.Frame:
@@ -858,7 +880,7 @@ class MediLogicGUI:
                     chips: list[tuple[str, str, str]]) -> ContenedorChips:
         """Etiqueta y chips que se acomodan en filas según el ancho disponible."""
         tk.Label(padre, text=etiqueta, bg=fondo, fg=estilos.TEXTO_SECUNDARIO,
-                 font=(estilos.FUENTE, 9, "bold"), anchor="w").pack(
+                 font=estilos.FUENTE_ETIQUETA_FUERTE, anchor="w").pack(
                      fill="x", pady=(8, 2))
         contenedor = ContenedorChips(padre, fondo, chips)
         contenedor.pack(fill="x")
@@ -875,12 +897,13 @@ class MediLogicGUI:
         cabecera = tk.Frame(interior, bg=estilos.SUAVE)
         cabecera.pack(fill="x")
         tk.Label(cabecera, text=formatear_nombre(d["enfermedad"]), bg=estilos.SUAVE,
-                 fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold"),
+                 fg=estilos.TEXTO, font=estilos.FUENTE_RESULTADO_DIAGNOSTICO,
                  anchor="w").pack(side="left")
         self._barra_porcentaje(cabecera, d["porcentaje"], ancho=200,
                                fondo=estilos.SUAVE).pack(side="left", padx=(12, 8))
         tk.Label(cabecera, text=f"{d['porcentaje']} %", bg=estilos.SUAVE,
-                 fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold")).pack(side="left")
+                 fg=estilos.TEXTO,
+                 font=estilos.FUENTE_RESULTADO_DIAGNOSTICO).pack(side="left")
 
         prevalencia = TEXTO_PREVALENCIA.get(d["prevalencia"], str(d["prevalencia"]))
         tk.Label(interior,
@@ -1075,14 +1098,14 @@ class MediLogicGUI:
         btn_detalle = tk.Button(barra, text="Ver detalle técnico",
                                 bg=estilos.SECUNDARIO, fg="white",
                                 activebackground=estilos.SECUNDARIO_ACTIVO,
-                                activeforeground="white", font=(estilos.FUENTE, 10, "bold"),
-                                relief="flat", bd=0, padx=12, pady=6, cursor="hand2",
+                                activeforeground="white", font=estilos.FUENTE_BOTON,
+                                relief="flat", bd=0, padx=12, pady=2, cursor="hand2",
                                 command=alternar_detalle)
         btn_detalle.pack(side="left")
         tk.Button(barra, text="Cerrar", bg=estilos.NEUTRO, fg="white",
                   activebackground=estilos.NEUTRO_ACTIVO, activeforeground="white",
-                  font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
-                  padx=14, pady=6, cursor="hand2",
+                  font=estilos.FUENTE_BOTON, relief="flat", bd=0,
+                  padx=12, pady=2, cursor="hand2",
                   command=ventana.destroy).pack(side="right")
 
     def mostrar_por_que(self):
@@ -1179,9 +1202,9 @@ class MediLogicGUI:
             tarjeta.grid(row=0, column=col, sticky="nsew",
                          padx=(0 if col == 0 else 6, 0))
             cifra = ttk.Label(tarjeta, text="0", style="Cifra.TLabel", anchor="w")
-            cifra.grid(row=0, column=0, sticky="w", padx=14, pady=(10, 0))
+            cifra.grid(row=0, column=0, sticky="w", padx=14, pady=(8, 2))
             ttk.Label(tarjeta, text=descripcion, style="Tarjeta.TLabel",
-                      anchor="w").grid(row=1, column=0, sticky="w", padx=14, pady=(0, 10))
+                      anchor="w").grid(row=1, column=0, sticky="w", padx=14, pady=(2, 8))
             setattr(self, atributo, cifra)
 
         frame_acciones = ttk.Frame(self.tab_analitica, style="Pagina.TFrame")
@@ -1196,11 +1219,11 @@ class MediLogicGUI:
         for texto, fondo, activo, comando in acciones:
             tk.Button(frame_acciones, text=texto, bg=fondo, fg="white",
                       activebackground=activo, activeforeground="white",
-                      font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
-                      padx=10, pady=5, cursor="hand2",
+                      font=estilos.FUENTE_BOTON, relief="flat", bd=0,
+                      padx=12, pady=2, cursor="hand2",
                       command=comando).pack(side="left", padx=(0, 6))
         ttk.Label(frame_acciones, text="Doble clic en una fila: ver su historial",
-                  style="Pagina.TLabel",
+                  style="Pagina.TLabel", font=estilos.FUENTE_INDICACION,
                   foreground=estilos.TEXTO_SECUNDARIO).pack(side="right")
 
         frame_busqueda = ttk.Frame(self.tab_analitica, style="Pagina.TFrame")
@@ -1225,6 +1248,7 @@ class MediLogicGUI:
 
         self.var_busqueda.trace_add("write", lambda *_: self.actualizar_pestana_analitica())
         self.lbl_mostrando = ttk.Label(frame_busqueda, text="", style="Pagina.TLabel",
+                                       font=estilos.FUENTE_INDICACION,
                                        foreground=estilos.TEXTO_SECUNDARIO)
         self.lbl_mostrando.pack(side="right")
 
@@ -1236,7 +1260,7 @@ class MediLogicGUI:
         ttk.Label(leyenda, text="Color de fila:", style="Ayuda.TLabel").pack(side="left", padx=(0, 6))
         for nivel in NivelTriaje:
             tk.Label(leyenda, text=f" {nivel.value} ", bg=nivel.color_fondo, fg=estilos.TEXTO,
-                     font=estilos.FUENTE_AYUDA, padx=6, pady=2).pack(side="left", padx=(0, 4))
+                     font=estilos.FUENTE_INDICACION, padx=6, pady=1).pack(side="left", padx=(0, 4))
 
         # columna visible -> (columna del DataFrame, ancho)
         self.columnas_tabla = {
@@ -1441,8 +1465,8 @@ class MediLogicGUI:
         pie.pack(side="bottom", fill="x")
         tk.Button(pie, text="Cerrar", bg=estilos.NEUTRO, fg="white",
                   activebackground=estilos.NEUTRO_ACTIVO, activeforeground="white",
-                  font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
-                  padx=14, pady=6, cursor="hand2",
+                  font=estilos.FUENTE_BOTON, relief="flat", bd=0,
+                  padx=12, pady=2, cursor="hand2",
                   command=ventana.destroy).pack(side="right", padx=14, pady=10)
 
         estilos.crear_cabecera_ventana(
@@ -1477,7 +1501,7 @@ class MediLogicGUI:
                 celda.grid(row=0, column=columna, sticky="nsew",
                            padx=(0 if columna == 0 else 6, 0))
                 tk.Label(celda, text=valor, bg=estilos.SUAVE, fg=estilos.TEXTO,
-                         font=(estilos.FUENTE, 14, "bold"), anchor="w").pack(
+                         font=estilos.FUENTE_VENTANA_CIFRA, anchor="w").pack(
                              fill="x", padx=6, pady=(6, 0))
                 tk.Label(celda, text=f"{nombre} ({unidad})",
                          bg=estilos.SUAVE, fg=estilos.TEXTO_SECUNDARIO,
@@ -1530,14 +1554,15 @@ class MediLogicGUI:
                 grupo = tk.Frame(tarjeta, bg=estilos.TARJETA)
                 grupo.pack(fill="x", pady=(0, 10))
                 tk.Label(grupo, text=nombre, bg=estilos.TARJETA, fg=estilos.TEXTO,
-                         font=(estilos.FUENTE, 10, "bold"),
+                         font=estilos.FUENTE_RESULTADO_DIAGNOSTICO,
                          anchor="w").pack(fill="x")
                 linea = tk.Frame(grupo, bg=estilos.TARJETA)
                 linea.pack(fill="x", pady=(2, 0))
                 self._barra_porcentaje(linea, d["porcentaje"], ancho=160).pack(
                     side="left")
                 tk.Label(linea, text=f"{d['porcentaje']} %", bg=estilos.TARJETA,
-                         fg=estilos.TEXTO, font=(estilos.FUENTE, 10, "bold")).pack(
+                         fg=estilos.TEXTO,
+                         font=estilos.FUENTE_RESULTADO_DIAGNOSTICO).pack(
                              side="left", padx=(8, 0))
                 tk.Label(grupo, text=f"Derivar a: {especialidad}",
                          bg=estilos.TARJETA, fg=estilos.TEXTO_SECUNDARIO,
@@ -1582,15 +1607,16 @@ class MediLogicGUI:
 
         tk.Button(barra, text="Expandir todo", bg=estilos.SECUNDARIO, fg="white",
                   activebackground=estilos.SECUNDARIO_ACTIVO, activeforeground="white",
-                  font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
-                  padx=10, pady=5, cursor="hand2",
+                  font=estilos.FUENTE_BOTON, relief="flat", bd=0,
+                  padx=12, pady=2, cursor="hand2",
                   command=lambda: self.abrir_nodos(True)).pack(side="left", padx=(0, 6))
         tk.Button(barra, text="Contraer todo", bg=estilos.NEUTRO, fg="white",
                   activebackground=estilos.NEUTRO_ACTIVO, activeforeground="white",
-                  font=(estilos.FUENTE, 10, "bold"), relief="flat", bd=0,
-                  padx=10, pady=5, cursor="hand2",
+                  font=estilos.FUENTE_BOTON, relief="flat", bd=0,
+                  padx=12, pady=2, cursor="hand2",
                   command=lambda: self.abrir_nodos(False)).pack(side="left")
         self.lbl_resumen_especialidades = ttk.Label(barra, text="", style="Pagina.TLabel",
+                                                    font=estilos.FUENTE_INDICACION,
                                                     foreground=estilos.TEXTO_SECUNDARIO)
         self.lbl_resumen_especialidades.pack(side="right")
 

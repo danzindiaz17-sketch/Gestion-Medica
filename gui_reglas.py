@@ -19,11 +19,11 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RUTA_REGLAS = os.path.join(BASE_DIR, "reglas", "enfermedades.reglas")
 RUTA_GENERADO = os.path.join(BASE_DIR, "reglas", "reglas_generadas.pl")
 
-FUENTE = ("Consolas", 11)
+FUENTE = estilos.FUENTE_MONO_EDITOR
 
 ESTILOS = {
-    "clave": {"foreground": "#0033b3", "font": ("Consolas", 11, "bold")},
-    "comentario": {"foreground": "#8c8c8c", "font": ("Consolas", 11, "italic")},
+    "clave": {"foreground": "#0033b3", "font": FUENTE + ("bold",)},
+    "comentario": {"foreground": "#8c8c8c", "font": FUENTE + ("italic",)},
     "numero": {"foreground": "#c2185b"},
     "cadena": {"foreground": "#067d17"},
     "invalido": {"foreground": "white", "background": "#d32f2f"},
@@ -70,15 +70,16 @@ class PestanaReglas:
         ]
         for texto, color, color_activo, comando in botones:
             tk.Button(barra, text=texto, bg=color, fg="white", activebackground=color_activo,
-                      activeforeground="white", font=(estilos.FUENTE, 10, "bold"),
-                      relief="flat", bd=0, padx=10, pady=5, cursor="hand2",
+                      activeforeground="white", font=estilos.FUENTE_BOTON,
+                      relief="flat", bd=0, padx=12, pady=2, cursor="hand2",
                       command=comando).pack(side="left", padx=(0, 6))
 
-        self.lbl_estado = tk.Label(barra, text="", font=(estilos.FUENTE, 10, "bold"),
+        self.lbl_estado = tk.Label(barra, text="", font=estilos.FUENTE_BOTON,
                                    anchor="w", padx=10, pady=3)
         self.lbl_estado.pack(side="left", padx=10)
 
         self.lbl_archivo = ttk.Label(barra, text="", style="Pagina.TLabel",
+                                     font=estilos.FUENTE_INDICACION,
                                      foreground=estilos.TEXTO_SECUNDARIO)
         self.lbl_archivo.pack(side="right")
 
@@ -137,7 +138,8 @@ class PestanaReglas:
         abajo.add(marco_err, weight=3)
 
         marco_pl = ttk.LabelFrame(abajo, text="Código Prolog generado")
-        self.txt_prolog = tk.Text(marco_pl, height=6, width=40, font=("Consolas", 9), wrap="none",
+        self.txt_prolog = tk.Text(marco_pl, height=6, width=40,
+                                  font=estilos.FUENTE_MONO_PEQUENA, wrap="none",
                                   state="disabled", bg="#F8FAFD", fg=estilos.TEXTO,
                                   relief="flat", bd=0)
         scroll_pl = ttk.Scrollbar(marco_pl, orient="vertical", command=self.txt_prolog.yview)

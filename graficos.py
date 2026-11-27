@@ -19,14 +19,15 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 from matplotlib.ticker import MaxNLocator
 
+import estilos
 from analitica import ETIQUETA_TRIAJE, GRUPOS_VULNERABLES
 
 MENSAJE_SIN_DATOS = "Sin datos: registra pacientes o carga los datos de ejemplo"
 DPI_PNG = 150
 
-TAMANO_TITULO = 12
-TAMANO_EJES = 10
-TAMANO_MARCAS = 9
+TAMANO_TITULO = 14
+TAMANO_EJES = 11
+TAMANO_MARCAS = 10
 
 COLOR_BARRAS = "#0B5FD8"
 COLOR_VULNERABLE = "#E65100"
@@ -34,9 +35,9 @@ COLOR_TEXTO_SUAVE = "#4A5568"
 COLOR_TEXTO = "#1B2433"
 COLOR_CUADRICULA = "#E3E8F0"
 
-# Segoe UI en Windows, con DejaVu Sans como respaldo en otras plataformas
+# La familia de la aplicación, con DejaVu Sans como respaldo en otras plataformas
 rcParams["font.family"] = "sans-serif"
-rcParams["font.sans-serif"] = ["Segoe UI", "DejaVu Sans"]
+rcParams["font.sans-serif"] = [estilos.FUENTE, "DejaVu Sans"]
 
 
 def intensificar(color: str, saturacion: float = 1.25, luminosidad: float = 0.9) -> str:
@@ -149,11 +150,12 @@ class PestanaGraficos:
                 ("Actualizar", "#0B5FD8", "#0A4FB3", self.actualizar),
                 ("Guardar como PNG", "#475569", "#334155", self.guardar_png)]:
             tk.Button(barra, text=texto, bg=color, fg="white", activebackground=color_activo,
-                      activeforeground="white", font=("Segoe UI", 10, "bold"),
-                      relief="flat", bd=0, padx=10, pady=5, cursor="hand2",
+                      activeforeground="white", font=estilos.FUENTE_BOTON,
+                      relief="flat", bd=0, padx=12, pady=2, cursor="hand2",
                       command=comando).pack(side="left", padx=(0, 6))
         ttk.Label(barra, text="Se actualiza sola al registrar, derivar o eliminar pacientes",
-                  style="Pagina.TLabel", foreground=COLOR_TEXTO_SUAVE).pack(side="right")
+                  style="Pagina.TLabel", font=estilos.FUENTE_INDICACION,
+                  foreground=COLOR_TEXTO_SUAVE).pack(side="right")
 
         self.figura = crear_figura()
         self.canvas = FigureCanvasTkAgg(self.figura, master=contenedor)
