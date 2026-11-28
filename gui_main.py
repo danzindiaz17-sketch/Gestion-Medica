@@ -8,6 +8,7 @@ from tkinter import filedialog, font as tkfont, messagebox, ttk
 
 import analitica
 import estilos
+import imagenes
 from analitica import AnalizadorSalud
 from datos_ejemplo import crear_pacientes_ejemplo
 from graficos import DatosGraficos, PestanaGraficos
@@ -101,6 +102,15 @@ class MediLogicGUI:
         self.paciente_actual: Paciente | None = None
         self.explicacion_actual: dict | None = None
         self.inicializado = False
+        self._after_redibujar_cabecera = None
+        self._after_centrar_estado_vacio = None
+        self._ancho_cabecera = 0
+        self._item_fondo_cabecera = None
+        self._imagen_fondo_cabecera = None
+        self._imagen_logo_cabecera = None
+        self._item_logo_cabecera = None
+        self._item_titulo_cabecera = None
+        self._imagen_estado_vacio = None
 
         try:
             self.motor = MotorDiagnostico("motor_diagnostico.pl")
@@ -215,10 +225,33 @@ class MediLogicGUI:
         self.root.minsize(700, min(alto, alto_disponible))
 
     def crear_interfaz(self):
-        lbl_titulo = tk.Label(self.root, text="Sistema de Gestión Médica",
-                              font=estilos.FUENTE_TITULO, bg=estilos.PRIMARIO, fg="white",
-                              pady=4, padx=14, anchor="w")
+        padding_vertical_titulo = 4
+        alto_cabecera = (
+            tkfont.Font(root=self.root, font=estilos.FUENTE_TITULO).metrics("linespace")
+            + 2 * padding_vertical_titulo
+        )
+        lbl_titulo = tk.Canvas(
+            self.root, height=alto_cabecera, bg=estilos.PRIMARIO,
+            highlightthickness=0, bd=0
+        )
         lbl_titulo.pack(fill="x")
+        self._canvas_cabecera = lbl_titulo
+        self._imagen_logo_cabecera = imagenes.logo_cruz(30)
+        if self._imagen_logo_cabecera is not None:
+            self._item_logo_cabecera = lbl_titulo.create_image(
+                14, alto_cabecera / 2, image=self._imagen_logo_cabecera,
+                anchor="w", tags=("logo_cabecera",)
+            )
+            x_titulo = 14 + 30 + 12
+        else:
+            x_titulo = 14
+        self._item_titulo_cabecera = lbl_titulo.create_text(
+            x_titulo, alto_cabecera / 2, text="Sistema de Gestión Médica",
+            font=estilos.FUENTE_TITULO, fill="white", anchor="w",
+            tags=("texto_cabecera",)
+        )
+        lbl_titulo.bind("<Configure>", self._programar_redibujado_cabecera, add="+")
+        lbl_titulo.bind("<Destroy>", self._cancelar_redibujado_cabecera, add="+")
 
         # Se empaqueta antes del Notebook para que nunca quede tapada
         barra_estado = tk.Frame(self.root, bg=estilos.TARJETA,
@@ -249,6 +282,56 @@ class MediLogicGUI:
         self.build_tab_especialidades()
         self.pestana_graficos = PestanaGraficos(self.tab_graficos, self.datos_graficos)
         self.pestana_reglas = PestanaReglas(self.tab_reglas, self.motor, self.al_cargar_reglas)
+        self.mostrar_estado_vacio()
+
+    def _programar_redibujado_cabecera(self, evento):
+        if evento.widget is not self._canvas_cabecera or evento.width <= 1:
+            return
+        if evento.width == self._ancho_cabecera:
+            if self._after_redibujar_cabecera is not None:
+                self._canvas_cabecera.after_cancel(self._after_redibujar_cabecera)
+                self._after_redibujar_cabecera = None
+            return
+        if self._after_redibujar_cabecera is not None:
+            self._canvas_cabecera.after_cancel(self._after_redibujar_cabecera)
+        self._after_redibujar_cabecera = self._canvas_cabecera.after(
+            80, self._redibujar_cabecera
+        )
+
+    def _redibujar_cabecera(self):
+        self._after_redibujar_cabecera = None
+        canvas = self._canvas_cabecera
+        ancho, alto = canvas.winfo_width(), canvas.winfo_height()
+        if ancho <= 1 or alto <= 1 or ancho == self._ancho_cabecera:
+            return
+
+        imagen = imagenes.degradado_cabecera(ancho, alto)
+        if imagen is not None:
+            if self._item_fondo_cabecera is None:
+                self._item_fondo_cabecera = canvas.create_image(
+                    0, 0, image=imagen, anchor="nw", tags=("fondo_cabecera",)
+                )
+            else:
+                canvas.itemconfigure(self._item_fondo_cabecera, image=imagen)
+            canvas.tag_lower(self._item_fondo_cabecera)
+            if self._item_logo_cabecera is not None:
+                canvas.tag_raise(self._item_logo_cabecera)
+            canvas.tag_raise(self._item_titulo_cabecera)
+            self._imagen_fondo_cabecera = imagen
+        self._ancho_cabecera = ancho
+
+    def _cancelar_redibujado_cabecera(self, evento):
+        if (evento.widget is self._canvas_cabecera
+                and self._after_redibujar_cabecera is not None):
+            self._canvas_cabecera.after_cancel(self._after_redibujar_cabecera)
+            self._after_redibujar_cabecera = None
+
+    def _agregar_degradado_cabecera_ventana(self, cabecera):
+        lienzo = tk.Canvas(
+            cabecera, bg=estilos.CABECERA_FONDO, highlightthickness=0, bd=0
+        )
+        lienzo.place(x=0, y=0, relwidth=1, relheight=1)
+        tk.Misc.lower(lienzo)
 
     def build_tab_diagnostico(self):
         """Pestaña de captura en dos columnas: datos a la izquierda, resultado a la derecha."""
@@ -374,6 +457,12 @@ class MediLogicGUI:
         self._franja: tuple[tk.Canvas, NivelTriaje] | None = None
         self._franja_ancho = 0
         self.txt_resultados.bind("<Configure>", self._dibujar_franja_triaje)
+        self.txt_resultados.bind(
+            "<Configure>", self._programar_centrado_estado_vacio, add="+"
+        )
+        self.txt_resultados.bind(
+            "<Destroy>", self._cancelar_centrado_estado_vacio, add="+"
+        )
         self.txt_resultados.tag_configure("id", font=estilos.FUENTE_RESULTADO_TITULO,
                                           foreground=estilos.TEXTO_SECUNDARIO)
         self.txt_resultados.tag_configure("motivo", font=estilos.FUENTE_RESULTADO,
@@ -628,6 +717,152 @@ class MediLogicGUI:
         self._limpiar_widgets_resultado()
         self.txt_resultados.delete(1.0, tk.END)
         self.txt_resultados.config(state="disabled")
+        self.mostrar_estado_vacio()
+
+    def mostrar_estado_vacio(self):
+        texto = self.txt_resultados
+        if self._after_centrar_estado_vacio is not None:
+            texto.after_cancel(self._after_centrar_estado_vacio)
+            self._after_centrar_estado_vacio = None
+        after_idle = getattr(self, "_after_estado_vacio_idle", None)
+        if after_idle is not None:
+            texto.after_cancel(after_idle)
+            self._after_estado_vacio_idle = None
+
+        alto_texto = texto.winfo_height()
+        fuente_titulo = tkfont.Font(
+            root=self.root, font=estilos.FUENTE_RESULTADO_DIAGNOSTICO
+        )
+        fuente_descripcion = tkfont.Font(
+            root=self.root, font=estilos.FUENTE_RESULTADO
+        )
+        alto_titulo = fuente_titulo.metrics("linespace")
+        alto_linea_descripcion = fuente_descripcion.metrics("linespace")
+        descripcion = (
+            "Completa los datos del paciente y pulsa "
+            "«Evaluar en Prolog & Guardar Paciente»."
+        )
+        ancho_texto = texto.winfo_width()
+        ancho_disponible = max(
+            1,
+            ancho_texto
+            - 2 * int(texto.cget("padx"))
+            - 2 * int(texto.cget("bd"))
+            - 2 * int(texto.cget("highlightthickness")),
+        )
+        lineas_descripcion = (
+            1 if fuente_descripcion.measure(descripcion) <= ancho_disponible else 2
+        )
+        alto_descripcion = alto_linea_descripcion * lineas_descripcion
+        if alto_texto <= 1:
+            alto_imagen = 180
+        else:
+            alto_imagen = alto_texto - alto_titulo - alto_descripcion - 24
+            alto_imagen = max(100, min(240, int(round(alto_imagen / 10) * 10)))
+
+        texto.config(state="normal")
+        texto.delete("1.0", tk.END)
+        texto.yview_moveto(0)
+        texto.tag_configure("vacio_centro", justify="center")
+        texto.tag_configure(
+            "vacio_titulo", font=estilos.FUENTE_RESULTADO_DIAGNOSTICO,
+            foreground="#1B2433", spacing3=6,
+        )
+        texto.tag_configure(
+            "vacio_texto", font=estilos.FUENTE_RESULTADO, foreground="#4A5568"
+        )
+        self._imagen_estado_vacio = imagenes.estado_vacio(alto_imagen)
+
+        if self._imagen_estado_vacio is not None:
+            texto.image_create("1.0", image=self._imagen_estado_vacio, align="top")
+            texto.insert("1.1", "\n")
+            texto.tag_add("vacio_centro", "1.0", "2.0")
+            texto.tag_add("vacio_inicio", "1.0", "2.0")
+            texto.tag_configure("vacio_inicio", spacing1=0, spacing3=6)
+            indice_titulo = "2.0"
+            tags_titulo = ("vacio_centro", "vacio_titulo")
+            alto_bloque = alto_imagen + 12 + alto_titulo + alto_descripcion
+        else:
+            indice_titulo = "1.0"
+            tags_titulo = (
+                "vacio_centro", "vacio_titulo", "vacio_inicio"
+            )
+            texto.tag_configure("vacio_inicio", spacing1=0)
+            alto_bloque = alto_titulo + alto_descripcion + 6
+
+        texto.insert(indice_titulo, "Aún no hay una evaluación\n", tags_titulo)
+        texto.insert(
+            "end-1c",
+            descripcion,
+            ("vacio_centro", "vacio_texto"),
+        )
+        if alto_texto > 1:
+            espacio_superior = max(0, (alto_texto - alto_bloque) // 2)
+            texto.tag_configure("vacio_inicio", spacing1=espacio_superior)
+        texto.config(state="disabled")
+        self._alto_estado_vacio = alto_texto
+
+        if alto_texto <= 1:
+            self._after_estado_vacio_idle = texto.after_idle(
+                self._recalcular_estado_vacio_despues_de_idle
+            )
+
+    def _programar_centrado_estado_vacio(self, _evento=None):
+        texto = self.txt_resultados
+        if not texto.tag_ranges("vacio_centro"):
+            self._cancelar_actualizacion_estado_vacio()
+            return
+        alto_actual = texto.winfo_height()
+        alto_anterior = getattr(self, "_alto_estado_vacio", None)
+        if (
+            alto_actual <= 1
+            or alto_anterior is None
+            or abs(alto_actual - alto_anterior) <= 10
+        ):
+            return
+        if self._after_centrar_estado_vacio is not None:
+            texto.after_cancel(self._after_centrar_estado_vacio)
+        self._after_centrar_estado_vacio = texto.after(
+            80, self._centrar_estado_vacio
+        )
+
+    def _centrar_estado_vacio(self):
+        self._after_centrar_estado_vacio = None
+        texto = self.txt_resultados
+        if not texto.tag_ranges("vacio_centro"):
+            self._cancelar_actualizacion_estado_vacio()
+            return
+        alto_actual = texto.winfo_height()
+        alto_anterior = getattr(self, "_alto_estado_vacio", None)
+        if (
+            alto_actual > 1
+            and alto_anterior is not None
+            and abs(alto_actual - alto_anterior) > 10
+        ):
+            self.mostrar_estado_vacio()
+
+    def _recalcular_estado_vacio_despues_de_idle(self):
+        self._after_estado_vacio_idle = None
+        texto = self.txt_resultados
+        if not texto.tag_ranges("vacio_centro"):
+            self._cancelar_actualizacion_estado_vacio()
+            return
+        if texto.winfo_height() > 1:
+            self.mostrar_estado_vacio()
+
+    def _cancelar_actualizacion_estado_vacio(self):
+        texto = self.txt_resultados
+        if self._after_centrar_estado_vacio is not None:
+            texto.after_cancel(self._after_centrar_estado_vacio)
+            self._after_centrar_estado_vacio = None
+        after_idle = getattr(self, "_after_estado_vacio_idle", None)
+        if after_idle is not None:
+            texto.after_cancel(after_idle)
+            self._after_estado_vacio_idle = None
+
+    def _cancelar_centrado_estado_vacio(self, evento):
+        if evento.widget is self.txt_resultados:
+            self._cancelar_actualizacion_estado_vacio()
 
     def mostrar_resultado_texto(self, paciente: Paciente, explicacion_triaje: ExplicacionTriaje,
                                 diagnosticos: list[dict], desconocidos: list[str],
@@ -987,8 +1222,9 @@ class MediLogicGUI:
         pie = tk.Frame(ventana, bg=estilos.FONDO)
         pie.pack(side="bottom", fill="x")
 
-        estilos.crear_cabecera_ventana(ventana, f"¿Por qué? — {paciente.nombre}",
-                                       f"ID: {paciente.id_persona}")
+        estilos.crear_cabecera_ventana(
+            ventana, f"¿Por qué? — {paciente.nombre}", f"ID: {paciente.id_persona}"
+        )
 
         contenedor = tk.Frame(ventana, bg=estilos.FONDO)
         contenedor.pack(fill="both", expand=True, padx=14, pady=10)
