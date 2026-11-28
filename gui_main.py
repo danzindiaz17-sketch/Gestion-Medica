@@ -257,25 +257,24 @@ class MediLogicGUI:
         self.tab_diagnostico.rowconfigure(0, weight=1)
 
         columna_izq = ttk.Frame(self.tab_diagnostico, style="Pagina.TFrame")
-        columna_izq.grid(row=0, column=0, sticky="nsew", padx=(10, 5), pady=8)
+        columna_izq.grid(row=0, column=0, sticky="nsew", padx=(10, 5), pady=(8, 2))
         columna_der = ttk.Frame(self.tab_diagnostico, style="Pagina.TFrame")
         columna_der.grid(row=0, column=1, sticky="nsew", padx=(5, 10), pady=8)
         columna_der.columnconfigure(0, weight=1)
         columna_der.rowconfigure(1, weight=1)
 
-        # El espacio sobrante se reparte entre las tarjetas y antes del botón.
+        # Distribuye el alto sobrante entre las tarjetas y mantiene el botón al final.
         columna_izq.columnconfigure(0, weight=1)
-        for fila in (0, 1, 2):
-            columna_izq.rowconfigure(fila, weight=1)
-        columna_izq.rowconfigure(3, weight=0)
-        columna_izq.rowconfigure(4, weight=0)
+        columna_izq.rowconfigure(0, weight=2)
+        columna_izq.rowconfigure(1, weight=3)
+        columna_izq.rowconfigure(2, weight=2)
 
         frame_datos = ttk.LabelFrame(columna_izq, text="Datos del paciente")
-        frame_datos.grid(row=0, column=0, sticky="new")
+        frame_datos.grid(row=0, column=0, sticky="nsew")
         frame_datos.columnconfigure(0, weight=1)
 
-        ttk.Label(frame_datos, text="Nombre:").grid(row=0, column=0, padx=(2, 6), pady=2, sticky="w")
-        ttk.Label(frame_datos, text="Edad:").grid(row=0, column=1, padx=(8, 0), pady=2, sticky="w")
+        ttk.Label(frame_datos, text="Nombre").grid(row=0, column=0, padx=(2, 6), pady=2, sticky="w")
+        ttk.Label(frame_datos, text="Edad").grid(row=0, column=1, padx=(8, 0), pady=2, sticky="w")
         self.ent_nombre = ttk.Entry(frame_datos, width=28)
         self.ent_nombre.grid(row=1, column=0, padx=(2, 12), pady=2, ipady=2, sticky="ew")
 
@@ -283,7 +282,7 @@ class MediLogicGUI:
         self.ent_edad.grid(row=1, column=1, padx=(8, 4), pady=2, ipady=2, sticky="w")
 
         frame_vitales = ttk.LabelFrame(columna_izq, text="Constantes vitales")
-        frame_vitales.grid(row=1, column=0, sticky="new", pady=(3, 0))
+        frame_vitales.grid(row=1, column=0, sticky="nsew", pady=(3, 0))
         for columna in range(3):
             frame_vitales.columnconfigure(columna, weight=1, uniform="constante")
 
@@ -299,13 +298,13 @@ class MediLogicGUI:
             fila *= 2
             ttk.Label(frame_vitales, text=texto).grid(row=fila, column=col,
                                                       padx=(2, 6), pady=2, sticky="w")
-            entrada = ttk.Entry(frame_vitales, width=8)
+            entrada = ttk.Entry(frame_vitales, width=7)
             entrada.grid(row=fila + 1, column=col, padx=(2, 14), pady=2,
-                         ipady=2, sticky="w")
+                         ipady=2, sticky="ew")
             setattr(self, atributo, entrada)
 
         frame_sintomas = ttk.LabelFrame(columna_izq, text="Síntomas")
-        frame_sintomas.grid(row=2, column=0, sticky="new", pady=(3, 0))
+        frame_sintomas.grid(row=2, column=0, sticky="nsew", pady=(3, 0))
 
         ttk.Label(frame_sintomas, text="Separados por coma. Ejemplo: tos, dolor de cabeza, mareo",
                   style="Ayuda.TLabel").pack(anchor="w", padx=2)
@@ -320,7 +319,7 @@ class MediLogicGUI:
                                  font=estilos.FUENTE_BOTON_PRINCIPAL, relief="flat", bd=0,
                                  padx=12, pady=4, cursor="hand2",
                                  command=self.procesar_paciente)
-        btn_analizar.grid(row=4, column=0, sticky="sew", pady=(6, 0))
+        btn_analizar.grid(row=3, column=0, sticky="sew", pady=(6, 0))
 
         self.frame_derivacion = ttk.LabelFrame(columna_der, text="Derivar a especialidad")
         self.frame_derivacion.grid(row=0, column=0, sticky="ew")

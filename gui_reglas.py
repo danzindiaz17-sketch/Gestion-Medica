@@ -55,6 +55,7 @@ class PestanaReglas:
         self._resaltado_pendiente = None
         self._dibujo_pendiente = None
         self._errores_por_item: dict[str, ErrorCompilacion] = {}
+        self._filas_error_widgets: dict[str, tuple[tk.Frame, list[tk.Label], str]] = {}
 
         self._construir_barra()
         self._construir_paneles()
@@ -117,32 +118,49 @@ class PestanaReglas:
         abajo = ttk.Panedwindow(paneles, orient="horizontal")
 
         marco_err = ttk.LabelFrame(abajo, text="Errores y advertencias (clic para ir a la línea)")
-        columnas = ("Tipo", "Etapa", "Línea", "Mensaje")
-        self.tabla_errores = ttk.Treeview(marco_err, columns=columnas, show="headings", height=5)
-        for col, ancho in zip(columnas, (105, 85, 50, 520)):
-            self.tabla_errores.heading(col, text=col)
-            self.tabla_errores.column(col, width=ancho, minwidth=40,
-                                      anchor="w" if col == "Mensaje" else "center",
-                                      stretch=col == "Mensaje")
-        # Las columnas se recalculan al cambiar el ancho del panel
-        self.tabla_errores.bind("<Configure>", self._ajustar_columnas_errores)
-        self.tabla_errores.tag_configure("error", foreground=estilos.ROJO_TEXTO,
-                                         background=estilos.ROJO_FONDO)
-        self.tabla_errores.tag_configure("advertencia", foreground=estilos.AMBAR_TEXTO,
-                                         background=estilos.AMBAR_FONDO)
-        self.tabla_errores.bind("<<TreeviewSelect>>", self._ir_a_error)
-        self.scroll_err_errores = scroll_err = ttk.Scrollbar(
-            marco_err, orient="vertical", command=self.tabla_errores.yview)
-        # Barra horizontal: solo se muestra si el panel no deja leer el mensaje
-        self.scroll_h_errores = ttk.Scrollbar(
-            marco_err, orient="horizontal", command=self.tabla_errores.xview)
-        self.tabla_errores.configure(yscrollcommand=scroll_err.set,
-                                     xscrollcommand=self.scroll_h_errores.set)
         self.lbl_detalle = ttk.Label(marco_err, text="", foreground=estilos.TEXTO,
                                      wraplength=700, justify="left")
         self.lbl_detalle.pack(side="bottom", fill="x", padx=4, pady=(2, 2))
-        scroll_err.pack(side="right", fill="y")
-        self.tabla_errores.pack(fill="both", expand=True)
+
+        tabla = ttk.Frame(marco_err)
+        tabla.pack(fill="both", expand=True)
+        tabla.columnconfigure(0, weight=1)
+        tabla.columnconfigure(1, weight=0)
+        tabla.rowconfigure(1, weight=1)
+
+        encabezado = ttk.Frame(tabla)
+        encabezado.grid(row=0, column=0, sticky="ew")
+        titulos = ("Tipo", "Etapa", "Línea", "Mensaje")
+        self._encabezados_errores = []
+        for indice, titulo in enumerate(titulos):
+            etiqueta = tk.Label(
+                encabezado, text=titulo, bg=estilos.FONDO, fg=estilos.TEXTO,
+                font=estilos.FUENTE_TABLA_ENCABEZADO,
+                anchor="w" if titulo == "Mensaje" else "center",
+                padx=6, pady=4)
+            etiqueta.grid(row=0, column=indice, sticky="nsew")
+            self._encabezados_errores.append(etiqueta)
+
+        cuerpo = ttk.Frame(tabla)
+        cuerpo.grid(row=1, column=0, sticky="nsew")
+        self._lienzo_errores = tk.Canvas(
+            cuerpo, bg=estilos.TARJETA, highlightthickness=0, bd=0)
+        self.scroll_err_errores = ttk.Scrollbar(
+            tabla, orient="vertical", command=self._lienzo_errores.yview)
+        self._lienzo_errores.configure(yscrollcommand=self.scroll_err_errores.set)
+        self.scroll_err_errores.grid(row=1, column=1, sticky="ns")
+        self._lienzo_errores.pack(side="left", fill="both", expand=True)
+
+        self._filas_errores = tk.Frame(self._lienzo_errores, bg=estilos.TARJETA)
+        self._filas_errores.grid_anchor("nw")
+        self._id_filas_errores = self._lienzo_errores.create_window(
+            (0, 0), window=self._filas_errores, anchor="nw")
+        self._filas_errores.grid_columnconfigure(0, weight=1)
+        self._filas_errores.bind(
+            "<Configure>",
+            lambda _evento: self._lienzo_errores.configure(
+                scrollregion=self._lienzo_errores.bbox("all")))
+        self._lienzo_errores.bind("<Configure>", self._ajustar_columnas_errores)
         abajo.add(marco_err, weight=3)
 
         marco_pl = ttk.LabelFrame(abajo, text="Código Prolog generado")
@@ -159,37 +177,45 @@ class PestanaReglas:
         paneles.add(abajo, weight=2)
 
     def _ajustar_columnas_errores(self, _evento=None):
-        """Reparte el ancho del panel: Tipo, Etapa y Línea muestran su texto completo
-        y Mensaje ocupa todo el espacio restante."""
-        total = self.tabla_errores.winfo_width()
-        if total <= 1 or total == getattr(self, "_ancho_tabla_errores", None):
+        """Ajusta el ancho y el envolvimiento de las celdas al espacio disponible."""
+        total = _evento.width if _evento else self._lienzo_errores.winfo_width()
+        if total <= 1:
             return
-        self._ancho_tabla_errores = total
         normal = tkfont.Font(font=estilos.FUENTE_TABLA)
         negrita = tkfont.Font(font=estilos.FUENTE_TABLA_ENCABEZADO)
-        relleno = 24
-        minimos = {
-            "Tipo": max(normal.measure("Advertencia"), negrita.measure("Tipo")) + relleno,
-            "Etapa": max(normal.measure("sintáctico"), negrita.measure("Etapa")) + relleno,
-            "Línea": max(normal.measure("9999"), negrita.measure("Línea")) + relleno,
-        }
-        ancho_legible = 320
-        ancho_mensaje = total - 2 - sum(minimos.values())
-        necesita_scroll = ancho_mensaje < ancho_legible
-        ancho_mensaje = max(ancho_legible, ancho_mensaje)
-        for col, ancho in minimos.items():
-            self.tabla_errores.column(col, width=ancho, minwidth=ancho)
-        self.tabla_errores.column("Mensaje", width=ancho_mensaje, minwidth=ancho_legible)
-        # Si el panel es muy estrecho, la barra horizontal da acceso al mensaje completo
-        if necesita_scroll and not self.scroll_h_errores.winfo_manager():
-            self.scroll_h_errores.pack(side="bottom", fill="x",
-                                       before=self.scroll_err_errores)
-        elif not necesita_scroll and self.scroll_h_errores.winfo_manager():
-            self.scroll_h_errores.pack_forget()
+        relleno = 18
+        deseados = (
+            max(normal.measure("Advertencia"), negrita.measure("Tipo")) + relleno,
+            max(normal.measure("sintáctico"), negrita.measure("Etapa")) + relleno,
+            max(normal.measure("9999"), negrita.measure("Línea")) + relleno,
+        )
+        minimos = (48, 52, 38, 72)
+        if total < sum(minimos):
+            escala = total / sum(minimos)
+            anchos = [max(1, int(ancho * escala)) for ancho in minimos]
+            anchos[-1] += total - sum(anchos)
+        else:
+            anchos = list(minimos)
+            restante = total - sum(minimos)
+            for indice in range(3):
+                crecimiento = min(deseados[indice] - minimos[indice], restante)
+                anchos[indice] += crecimiento
+                restante -= crecimiento
+            anchos[3] += restante
+
+        self._lienzo_errores.itemconfigure(self._id_filas_errores, width=total)
+        for indice, (etiqueta, ancho) in enumerate(zip(self._encabezados_errores, anchos)):
+            self._encabezados_errores[indice].master.grid_columnconfigure(
+                indice, minsize=ancho, weight=0)
+            etiqueta.configure(wraplength=max(24, ancho - 12))
+        for fila, etiquetas, _tipo in self._filas_error_widgets.values():
+            for indice, (etiqueta, ancho) in enumerate(zip(etiquetas, anchos)):
+                fila.grid_columnconfigure(indice, minsize=ancho,
+                                          weight=1 if indice == 3 else 0)
+                etiqueta.configure(wraplength=max(24, ancho - 12))
+
         # El detalle inferior envuelve el texto según el ancho real del panel
-        ancho_panel = self.tabla_errores.master.winfo_width()
-        if ancho_panel > 1:
-            self.lbl_detalle.config(wraplength=max(200, ancho_panel - 24))
+        self.lbl_detalle.config(wraplength=max(120, total - 24))
 
     def _cancelar_pendientes(self, _evento=None):
         for pendiente in (self._resaltado_pendiente, self._dibujo_pendiente):
@@ -315,16 +341,44 @@ class PestanaReglas:
         return resultado
 
     def _mostrar_errores(self, resultado: ResultadoCompilacion):
-        self.tabla_errores.delete(*self.tabla_errores.get_children())
+        for fila, _etiquetas, _tipo in self._filas_error_widgets.values():
+            fila.destroy()
+        self._filas_error_widgets.clear()
         self._errores_por_item.clear()
+        self._seleccion_error = None
         self.editor.tag_remove("linea_marcada", "1.0", "end")
         self.lbl_detalle.config(text="")
         filas = [("Error", "error", e) for e in resultado.errores]
         filas += [("Advertencia", "advertencia", a) for a in resultado.advertencias]
-        for tipo, tag, e in filas:
-            item = self.tabla_errores.insert("", "end", values=(tipo, e.etapa, e.linea, e.mensaje),
-                                             tags=(tag,))
-            self._errores_por_item[item] = e
+        for indice, (tipo, categoria, error) in enumerate(filas):
+            identificador = str(indice)
+            fondo, color = (
+                (estilos.ROJO_FONDO, estilos.ROJO_TEXTO) if categoria == "error"
+                else (estilos.AMBAR_FONDO, estilos.AMBAR_TEXTO))
+            fila = tk.Frame(self._filas_errores, bg=fondo)
+            fila.grid(row=indice, column=0, sticky="ew", pady=(0, 1))
+            valores = (tipo, error.etapa, error.linea, error.mensaje)
+            etiquetas = []
+            for columna, valor in enumerate(valores):
+                etiqueta = tk.Label(
+                    fila, text=str(valor), bg=fondo, fg=color,
+                    font=estilos.FUENTE_TABLA,
+                    anchor="w" if columna == 3 else "center",
+                    justify="left", wraplength=80, padx=6, pady=4,
+                    cursor="hand2")
+                etiqueta.grid(row=0, column=columna, sticky="nsew")
+                etiqueta.bind(
+                    "<Button-1>",
+                    lambda _evento, item=identificador: self._ir_a_error(item))
+                etiquetas.append(etiqueta)
+            fila.bind(
+                "<Button-1>",
+                lambda _evento, item=identificador: self._ir_a_error(item))
+            self._filas_error_widgets[identificador] = (fila, etiquetas, categoria)
+            self._errores_por_item[identificador] = error
+        self._ajustar_columnas_errores()
+        self._lienzo_errores.coords(self._id_filas_errores, 0, 0)
+        self._lienzo_errores.after_idle(self._lienzo_errores.yview_moveto, 0)
         if resultado.ok and not resultado.advertencias:
             self.lbl_detalle.config(text="Sin errores ni advertencias.",
                                     foreground=estilos.VERDE_TEXTO)
@@ -338,13 +392,22 @@ class PestanaReglas:
             self.txt_prolog.insert("1.0", "% No se generó código: corrige los errores y vuelve a compilar.")
         self.txt_prolog.config(state="disabled")
 
-    def _ir_a_error(self, _evento=None):
-        seleccion = self.tabla_errores.selection()
-        if not seleccion:
+    def _ir_a_error(self, identificador: str):
+        error = self._errores_por_item.get(identificador)
+        if error is None:
             return
-        e = self._errores_por_item[seleccion[0]]
-        self.lbl_detalle.config(text=f"[{e.etapa}] {e}")
-        self.ir_a_linea(e.linea, e.columna)
+        self._seleccion_error = identificador
+        for item, (fila, etiquetas, categoria) in self._filas_error_widgets.items():
+            fondo, color = (
+                (estilos.SELECCION, estilos.TEXTO) if item == identificador else
+                ((estilos.ROJO_FONDO, estilos.ROJO_TEXTO) if categoria == "error" else
+                 (estilos.AMBAR_FONDO, estilos.AMBAR_TEXTO)))
+            fila.configure(bg=fondo, highlightbackground=estilos.PRIMARIO
+                           if item == identificador else estilos.TARJETA)
+            for etiqueta in etiquetas:
+                etiqueta.configure(bg=fondo, fg=color)
+        self.lbl_detalle.config(text=f"[{error.etapa}] {error}")
+        self.ir_a_linea(error.linea, error.columna)
 
     def ir_a_linea(self, linea: int, columna: int = 1):
         """Lleva el cursor a la línea indicada y la resalta."""

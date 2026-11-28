@@ -195,7 +195,7 @@ def aplicar_tema(root) -> ttk.Style:
     # --- Pestañas ---
     style.configure("TNotebook", background=FONDO, borderwidth=0,
                     tabmargins=(2, 4, 2, 0))
-    style.configure("TNotebook.Tab", background=FONDO, foreground=TEXTO_SECUNDARIO,
+    style.configure("TNotebook.Tab", background=FONDO, foreground="#000000",
                     padding=(12, 4), borderwidth=0, font=FUENTE_PESTANA)
     style.map("TNotebook.Tab",
               background=[("selected", TARJETA)],
@@ -238,7 +238,7 @@ def aplicar_tema(root) -> ttk.Style:
     # --- Barras de desplazamiento ---
     style.configure("TScrollbar", background=BORDE, troughcolor=FONDO,
                     bordercolor=FONDO, arrowcolor=TEXTO_SECUNDARIO,
-                    relief="flat", arrowsize=12)
+                    relief="flat", arrowsize=12, gripcount=0)
     style.map("TScrollbar", background=[("active", "#C2CBD8")])
 
     # --- Botones ttk (los botones de color siguen siendo tk.Button) ---
