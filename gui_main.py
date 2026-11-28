@@ -252,8 +252,8 @@ class MediLogicGUI:
 
     def build_tab_diagnostico(self):
         """Pestaña de captura en dos columnas: datos a la izquierda, resultado a la derecha."""
-        self.tab_diagnostico.columnconfigure(0, weight=3)
-        self.tab_diagnostico.columnconfigure(1, weight=2)
+        self.tab_diagnostico.columnconfigure(0, weight=1)
+        self.tab_diagnostico.columnconfigure(1, weight=1)
         self.tab_diagnostico.rowconfigure(0, weight=1)
 
         columna_izq = ttk.Frame(self.tab_diagnostico, style="Pagina.TFrame")
@@ -299,7 +299,7 @@ class MediLogicGUI:
             ttk.Label(frame_vitales, text=texto).grid(row=fila, column=col,
                                                       padx=(2, 6), pady=2, sticky="w")
             entrada = ttk.Entry(frame_vitales, width=7)
-            entrada.grid(row=fila + 1, column=col, padx=(2, 14), pady=2,
+            entrada.grid(row=fila + 1, column=col, padx=(2, 30), pady=2,
                          ipady=2, sticky="ew")
             setattr(self, atributo, entrada)
 
@@ -311,7 +311,7 @@ class MediLogicGUI:
         ttk.Label(frame_sintomas, text="La fiebre se detecta sola con la temperatura registrada.",
                   style="Ayuda.TLabel").pack(anchor="w", padx=2)
         self.ent_sintomas = ttk.Entry(frame_sintomas)
-        self.ent_sintomas.pack(fill="x", padx=2, ipady=4, pady=(4, 2))
+        self.ent_sintomas.pack(fill="x", padx=2, ipady=6, pady=(4, 2))
 
         btn_analizar = tk.Button(columna_izq, text="Evaluar en Prolog & Guardar Paciente",
                                  bg=estilos.PRIMARIO, fg="white",
@@ -364,7 +364,7 @@ class MediLogicGUI:
         frame_res = ttk.LabelFrame(columna_der, text="Resultado")
         frame_res.grid(row=1, column=0, sticky="nsew", pady=(3, 0))
 
-        self.txt_resultados = tk.Text(frame_res, height=14, width=46, state="disabled",
+        self.txt_resultados = tk.Text(frame_res, height=16, width=46, state="disabled",
                                       font=estilos.FUENTE_RESULTADO, wrap="word",
                                       bg=estilos.TARJETA, fg=estilos.TEXTO,
                                       relief="flat", bd=0, padx=8, pady=6,
